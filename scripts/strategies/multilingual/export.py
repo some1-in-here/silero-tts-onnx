@@ -147,9 +147,9 @@ class Vocos(torch.nn.Module):
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument("id", choices=[
-        "v3_en", "v3_de", "v3_es", "v3_fr", "v4_indic", "v4_cyrillic",
-        "v5_turkic", "v5_caucasian", "v5_cis_base_nostress", "v5_cis_ext"])
+    from silero_onnx.models import ModelRegistry
+    parser.add_argument("id", choices=[key for key in ModelRegistry.list()
+                        if ModelRegistry.get(key).spec.frontend_id == "fixed"])
     parser.add_argument("--checkpoint", type=Path,
                         help="Optional trusted local checkpoint; otherwise download the reviewed official file")
     parser.add_argument("--out-dir", type=Path,

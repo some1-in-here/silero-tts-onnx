@@ -7,7 +7,7 @@ Concrete pipelines implement only ``export``; the shared algorithm is:
     validate()  check every expected artifact and open an ORT session
     finalize()  print the summary
 
-Paths and capabilities come from ``silero_onnx.versions.MODEL_SETS``;
+Paths and capabilities come from ``silero_onnx.models.ModelRegistry``;
 no exporter hardcodes model filenames. Build-time only: this module may
 import torch-free runtime metadata, but never imports torch itself.
 """
@@ -22,7 +22,7 @@ for _p in (THIS_DIR, SCRIPTS_DIR, ROOT):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from silero_onnx.versions import MODEL_SETS  # noqa: E402  (torch-free)
+from silero_onnx.models import ModelRegistry  # noqa: E402  (torch-free)
 
 
 class AbstractExportPipeline(ABC):
@@ -34,7 +34,7 @@ class AbstractExportPipeline(ABC):
 
     def __init__(self, out_dir, artifacts):
         self.out_dir = os.path.abspath(out_dir)
-        self.model_files = dict(MODEL_SETS.get(self.version_id, {}))
+        self.model_files = ModelRegistry.get(self.version_id).model_files()
         self.artifact_keys = list(artifacts)
         missing = [k for k in self.artifact_keys if k not in self.model_files]
         if missing:

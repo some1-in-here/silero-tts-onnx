@@ -61,3 +61,24 @@ def test_session_error_is_catchable(tmp_path, monkeypatch):
     monkeypatch.setattr("silero_onnx.engine.create_session", fail)
     with pytest.raises(ModelLoadError, match="broken ONNX"):
         SileroTTS(model_dir=bundle, version="v5_ru")
+
+def test_autodiscovery_skips_wrong_fixed_bundle(tmp_path, monkeypatch):
+    monkeypatch.delenv(env.MODELS_DIR_VAR, raising=False)
+    user = make_bundle(tmp_path / "user", "v3_en")
+    monkeypatch.setattr(model_paths, "user_models_dir", lambda: user)
+    monkeypatch.chdir(tmp_path)
+    expected = make_bundle(tmp_path / "models" / "onnx" / "v3_de", "v3_de")
+    assert Path(model_paths.resolve_model_dir("v3_de")) == expected
+    # Explicit selection still reports the actual mismatch rather than falling back.
+    assert Path(model_paths.resolve_model_dir("v3_de", user)) == user
+
+
+def test_autodiscovery_skips_partial_bundle(tmp_path, monkeypatch):
+    monkeypatch.delenv(env.MODELS_DIR_VAR, raising=False)
+    user = make_bundle(tmp_path / "user" / "v5_ru", "v5_ru")
+    (user / "vocoder_v5_ru.onnx").unlink()
+    monkeypatch.setattr(model_paths, "user_models_dir", lambda: user.parent)
+    monkeypatch.chdir(tmp_path)
+    expected = make_bundle(tmp_path / "models" / "onnx" / "v5_ru", "v5_ru")
+    assert Path(model_paths.resolve_model_dir("v5_ru")) == expected
+    assert Path(model_paths.resolve_model_dir("v5_ru", user.parent)) == user

@@ -17,7 +17,7 @@ its output directories must be new or empty.
 
 The Russian checkpoints share two frontend graphs. When both are selected,
 the exporter generates them once and copies them into the second bundle.
-For existing Russian CI, validation and packaging tools, use
+For compatibility with historical flat Russian directories, use
 `python scripts/export.py --v5_ru --v5_6_ru --flat-russian` to produce the
 historical combined directory, `models/onnx/`.
 
@@ -31,14 +31,15 @@ the export tracks statically (no torch, no export run).
 
 - `export.py` is the public checkpoint export CLI. It selects and runs the
   existing strategy entry points in separate processes.
-- `check_models.py` and `package_models.py` are standalone deployment and
-  packaging tools for the combined Russian model directory.
+- `check_models.py` and `package_models.py` are shared deployment and
+  packaging tools for every registered checkpoint. `bundle.py` provides
+  common manifest and integrity checks.
 - `strategies/_common.py` and `strategies/base.py` contain shared build helpers.
 - `strategies/v5/` contains the v5 pipeline, fixture generator, shared Russian
   stress/ngram exporters and v5 parity check.
 - `strategies/v5_6/` contains the v5.6 pipeline.
 - `strategies/multilingual/` contains the fixed-voice pipeline, checkpoint
-  inventory, download helper, validation and packaging tools.
+  source inventory, download helper and specialized parity checks.
 
 ## Start here: combined Russian build from zero (copy-paste)
 
@@ -57,7 +58,8 @@ pip install -r scripts/requirements-export.txt
 # Remove-Item Env:PYTHONUTF8
 $env:PYTHONUTF8 = '1'               # export PYTHONUTF8=1 on POSIX
 python scripts/export.py --v5_ru --v5_6_ru --flat-russian        # ~minutes, downloads sources on 1st run
-python scripts/check_models.py      # must end with "all 9 models + smoke tests (v5_ru + v5_6_ru) passed"
+python scripts/check_models.py --version v5_ru
+python scripts/check_models.py --version v5_6_ru
 ```
 
 That is the whole procedure: `models/onnx/` is now populated and `scripts/`
@@ -75,9 +77,9 @@ expected sizes, gate policy) are below.
 | `strategies/v5/export_ngram.py` | `ngram_core.onnx` | `silero_stress` EmbeddingBag + 2 MLP heads, `jit.trace` + classic exporter, opset 17 |
 | `export.py` | Selected checkpoints (or all 12) | dispatches the existing Russian and multilingual export strategies; stops at first failure |
 | `strategies/v5/make_fixtures.py` | `models/onnx/fixtures/{stress_ref,spec_ref}.pt` | deterministic build inputs: 7 homo windows (vendored tokenizer, torch-free) + real spectrum (torch pipeline, fixed text); also validates the runtime tables (`speakers.json`, `symbols.json`) against the hub package (write-or-fail) |
-| `check_models.py` | — | integrity check of `models/onnx/` for BOTH model sets (all 9 artifacts: I/O names, ORT load, multi-shape robustness, smoke synth per version; coverage enforced against `MODEL_SETS`) |
+| `check_models.py` | — | common manifest and graph I/O validation, with specialized robustness, smoke and parity gates |
 | `strategies/v5/check_parity.py` | — | end-to-end torch-chain vs ONNX-chain parity (build env only; the `tests/`-forbidden twin of the L1 gates) |
-| `package_models.py` | release ZIP | file list derived from `MODEL_SETS`; a missing artifact aborts before anything is written (used by the release + E2E workflows) |
+| `package_models.py` | release ZIP | file list and archive name derived from ModelRegistry; missing or changed artifacts abort before publication (used by the release + E2E workflows) |
 | `strategies/_common.py` | — | shared repo-root/out-dir resolution, checker+ORT gates, external-data inlining (single-file models) |
 | `strategies/base.py` | — | `AbstractExportPipeline` (Template Method: prepare → export → validate/session-open → finalize) |
 | `strategies/v5/{acoustic,build_acoustic,build,vocoder,stress,encoder,decoder,fftblock,slowmha,predictors,istft_model,layernorm}.py` | — | clean v5 torch ports; `build.py`/`vocoder.py`/`stress.py` are the canonical module names for the build and exporter entry points |
@@ -118,7 +120,8 @@ python scripts/export.py --v5_ru --v5_6_ru --flat-russian              # fixture
 python scripts/strategies/v5/make_fixtures.py           # fixtures refs + speakers/symbols.json validation
 python scripts/strategies/v5/export.py    # all 5 v5_ru models (acoustic/vocoder/istft/stress/ngram)
 python scripts/strategies/v5_6/export.py  # 4 v5_6-owned models (shared stress/ngram already built)
-python scripts/check_models.py            # integrity + ORT smoke test
+python scripts/check_models.py --version v5_ru
+python scripts/check_models.py --version v5_6_ru
 ```
 
 Custom destination (must then be passed explicitly everywhere):
@@ -162,7 +165,7 @@ Notes:
 The `v5_6_ru` model set lives in `scripts/strategies/v5_6/`. It reuses
 the proven v5 block implementations and shared `_common.py` helpers, but
 never imports the v5 exporters above. File names come from
-`silero_onnx.versions.MODEL_SETS["v5_6_ru"]`:
+`ModelRegistry.get("v5_6_ru").model_files()`:
 
 ```bash
 python scripts/strategies/v5_6/export.py  # 4 models + v5_6_export_result.txt
@@ -188,3 +191,26 @@ twice and fails if its model payload is not byte-identical. This check is
 opt-in; it does not run on regular pushes or releases. It compares model
 payloads, not entire ZIP or wheel files, and does not guarantee identity
 across different CPUs or operating systems.
+
+## Validate and package any checkpoint
+
+```bash
+python scripts/export.py --v3_en
+python scripts/check_models.py --version v3_en
+python scripts/package_models.py --version v3_en
+```
+
+The same commands work with every registered checkpoint. By default, the
+tools look under `models/onnx/<checkpoint>/` and write archives to
+`models/<archive-name>.zip`; `--models` and `--zip` override those paths.
+The default version is `v5_6_ru`, not a combined Russian ZIP.
+`check_models.py --all-checkpoints` checks all registered bundles.
+`--export-validation` requires the recorded export manifest and executes
+the full applicable export-only gates (use the export environment with
+dev dependencies). For older model directories without a manifest, the
+ordinary check can still check graph contracts and synthesis; packaging
+requires a recorded export manifest. The historical fixed-voice packaging
+entry point can upgrade an older fixed-voice export with reviewed source and
+graph hashes without re-exporting it. Historical
+combined Russian directories remain supported as inputs, but each archive
+contains exactly one checkpoint.

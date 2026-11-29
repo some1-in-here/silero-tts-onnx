@@ -18,6 +18,7 @@ def calls(monkeypatch):
                 (destination / name).write_bytes(b"validated")
 
     monkeypatch.setattr(dispatcher, "run", fake_run)
+    monkeypatch.setattr(dispatcher, "record_bundle", lambda *_: None)
     return recorded
 
 
@@ -60,3 +61,27 @@ def test_bad_arguments(args):
     with pytest.raises(SystemExit) as exc:
         dispatcher.main(args)
     assert exc.value.code == 2
+
+def test_existing_fixed_bundle_is_not_modified(tmp_path, calls):
+    directory = tmp_path / "v3_en"
+    directory.mkdir()
+    manifest = directory / "bundle-v3_en.json"
+    manifest.write_text("previous validated manifest", encoding="utf-8")
+    with pytest.raises(SystemExit) as exc:
+        dispatcher.main(["--v5_ru", "--v3_en", "--out-dir", str(tmp_path)])
+    assert exc.value.code == 1
+    assert manifest.read_text(encoding="utf-8") == "previous validated manifest"
+    assert calls == []
+
+
+def test_each_successful_export_records_its_manifest(tmp_path, calls, monkeypatch):
+    recorded = []
+    monkeypatch.setattr(dispatcher, "record_bundle", lambda key, path: recorded.append((key, path)))
+    dispatcher.main(["--v5_ru", "--v3_en", "--out-dir", str(tmp_path)])
+    assert recorded == [("v5_ru", tmp_path / "v5_ru"), ("v3_en", tmp_path / "v3_en")]
+
+def test_unknown_export_route_fails_before_writing(tmp_path, calls):
+    with pytest.raises(ValueError, match="No export strategy"):
+        dispatcher.export(["v5_ru", "v99_ru"], tmp_path)
+    assert calls == []
+    assert list(tmp_path.iterdir()) == []

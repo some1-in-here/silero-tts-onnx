@@ -8,6 +8,10 @@ on:
         type: boolean
         default: false
   workflow_call:
+    outputs:
+      archives:
+        description: Expected checkpoint ZIP names from the model registry
+        value: ${{ jobs.prepare.outputs.archives }}
     inputs:
       upload_bundles:
         description: Upload verified ZIP bundles for the release caller
@@ -26,26 +30,51 @@ permissions:
   contents: read
 
 jobs:
+  prepare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      checkpoints: ${{ steps.inventory.outputs.checkpoints }}
+      archives: ${{ steps.inventory.outputs.archives }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            scripts/constraints-export.txt
+      - name: Install runtime metadata dependencies
+        run: python -m pip install -c scripts/constraints-export.txt .
+      - name: Discover built-in checkpoints
+        id: inventory
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from silero_onnx.models import ModelRegistry
+
+          checkpoints = ModelRegistry.list()
+          if not checkpoints:
+              raise SystemExit("The model registry is empty")
+          archives = [ModelRegistry.get(key).spec.archive_name for key in checkpoints]
+          if len(set(archives)) != len(checkpoints):
+              raise SystemExit("Duplicate archive names")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("checkpoints=" + json.dumps(checkpoints), file=out)
+              print("archives=" + json.dumps(archives), file=out)
+          PY
+
   export:
+    needs: prepare
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
-        checkpoint:
-          - v5_ru
-          - v5_6_ru
-          - v5_turkic
-          - v5_caucasian
-          - v5_cis_base_nostress
-          - v5_cis_ext
-          - v4_indic
-          - v4_cyrillic
-          - v3_en
-          - v3_de
-          - v3_es
-          - v3_fr
+        checkpoint: ${{ fromJSON(needs.prepare.outputs.checkpoints) }}
     env:
       CHECKPOINT: ${{ matrix.checkpoint }}
       PYTHONUTF8: '1'
@@ -64,37 +93,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r scripts/requirements-export.txt
+          python -m pip install -c scripts/constraints-export.txt -e ".[dev]"
           python -m pip check
       - name: Verify actual PyTorch coexistence
         run: python -c "import torch; import silero_onnx; print(torch.__version__)"
       - name: Download original checkpoint and export with parity gates
         run: python scripts/export.py --"$CHECKPOINT"
-      - name: Validate Russian model integrity and synthesis
-        if: matrix.checkpoint == 'v5_ru' || matrix.checkpoint == 'v5_6_ru'
-        run: python scripts/check_models.py --version "$CHECKPOINT" --models "models/onnx/$CHECKPOINT"
+      - name: Validate checkpoint (all applicable gates)
+        run: python scripts/check_models.py --version "$CHECKPOINT" --export-validation
 
-      - name: Check v5_ru end-to-end parity
-        if: matrix.checkpoint == 'v5_ru'
-        run: python scripts/strategies/v5/check_parity.py --models "models/onnx/$CHECKPOINT"
-
-      - name: Run runtime tests against the selected Russian checkpoint
-        if: matrix.checkpoint == 'v5_ru' || matrix.checkpoint == 'v5_6_ru'
-        run: |
-          python -m pip install -c scripts/constraints-export.txt -e ".[dev]"
-          export SILERO_ONNX_MODELS="$PWD/models/onnx/$CHECKPOINT"
-          if [ "$CHECKPOINT" = "v5_ru" ]; then
-            marker="requires_models"
-          else
-            marker="requires_v56"
-          fi
-          python -m pytest tests/ -v --require-models -m "$marker or (not requires_models and not requires_v56)"
-
-      - name: Recheck fixed-voice export through runtime (both memory modes)
-        if: matrix.checkpoint != 'v5_ru' && matrix.checkpoint != 'v5_6_ru'
-        run: |
-          dir="models/onnx/$CHECKPOINT"
-          python scripts/strategies/multilingual/check.py --model-dir "$dir" --fixtures-dir "$dir"
-          python scripts/strategies/multilingual/check.py --model-dir "$dir" --fixtures-dir "$dir" --lower-memory
       - name: Record build provenance
         run: python scripts/build_info.py --checkpoint "$CHECKPOINT" --models "models/onnx/$CHECKPOINT"
 
@@ -106,17 +113,8 @@ jobs:
 
       - name: Package verified checkpoint
         run: |
-          mkdir -p dist
-          dir="models/onnx/$CHECKPOINT"
-          archive="dist/silero-$CHECKPOINT-onnx-48000.zip"
-          case "$CHECKPOINT" in
-            v5_ru|v5_6_ru)
-              python scripts/package_models.py --version "$CHECKPOINT" --models "$dir" --zip "$archive"
-              ;;
-            *)
-              python scripts/strategies/multilingual/package.py --model-dir "$dir" --output "$archive"
-              ;;
-          esac
+          archive=$(python -c 'import os; from silero_onnx.models import ModelRegistry; print(ModelRegistry.get(os.environ["CHECKPOINT"]).spec.archive_name)')
+          python scripts/package_models.py --version "$CHECKPOINT" --zip "dist/$archive"
 
       - name: Upload checkpoint bundle for release
         if: inputs.upload_bundles
@@ -135,6 +133,7 @@ jobs:
             models/onnx/${{ matrix.checkpoint }}/*_result.txt
             models/onnx/${{ matrix.checkpoint }}/export-parity.json
             models/onnx/${{ matrix.checkpoint }}/build-info.json
+            models/onnx/${{ matrix.checkpoint }}/bundle-*.json
             models/reproducibility/${{ matrix.checkpoint }}/*_result.txt
             models/reproducibility/${{ matrix.checkpoint }}/export-parity.json
           if-no-files-found: warn

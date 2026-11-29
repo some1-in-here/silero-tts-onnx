@@ -13,8 +13,8 @@ from . import model_download
 from .frontend import load_speaker_map
 from .languages.fixed import Language_Fixed, language_for
 from .model_paths import resolve_model_dir
-from .models.fixed import CHECKPOINTS
-from .versions import DEFAULT_VERSION, VERSIONS
+from .models import ModelRegistry
+from .versions import DEFAULT_VERSION
 
 __all__ = ["main", "examples_text", "ColorHelpFormatter"]
 
@@ -183,7 +183,7 @@ def _models_main(argv):
                                      description="Manage local ONNX model bundles")
     sub = parser.add_subparsers(dest="command", required=True)
     download = sub.add_parser("download", help="download and verify a checkpoint")
-    download.add_argument("checkpoint", choices=model_download.SUPPORTED)
+    download.add_argument("checkpoint", choices=ModelRegistry.list())
     download.add_argument("--models-dir", metavar="ROOT",
                           help="bundle root (default: user model directory)")
     sub.add_parser("list", help="list installed checkpoints (offline)")
@@ -223,7 +223,7 @@ def main(argv=None):
     ap.add_argument("--models-dir", metavar="MODELS_DIR", default=None,
                     help="dir with the self-contained .onnx model files")
     ap.add_argument("--model-version", metavar="VERSION",
-                    default=DEFAULT_VERSION, choices=sorted((*VERSIONS, *CHECKPOINTS)),
+                    default=DEFAULT_VERSION, choices=ModelRegistry.list(),
                     help="checkpoint to use (see --model-list)")
     ap.add_argument("--language", "--lang", help="language of the voice (see --language-list)")
     ap.add_argument("--language-list", action="store_true", help="list languages for this checkpoint")
@@ -242,9 +242,9 @@ def main(argv=None):
         print(examples_text())
         return
     if a.model_list:
-        print(" ".join(sorted((*VERSIONS, *CHECKPOINTS))))
+        print(" ".join(ModelRegistry.list()))
         return
-    fixed = a.model_version in CHECKPOINTS
+    fixed = ModelRegistry.get(a.model_version).spec.frontend_id == "fixed"
     try:
         model_dir = resolve_model_dir(a.model_version, a.models_dir)
         if a.download and (a.text or (fixed and (a.language_list or a.speaker_list))):

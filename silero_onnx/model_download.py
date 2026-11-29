@@ -17,21 +17,17 @@ from zipfile import ZipFile, BadZipFile
 from . import env
 from .errors import ModelDownloadError
 from .model_paths import resolve_model_dir, user_models_dir
-from .models.fixed import CHECKPOINTS, Version_Fixed
-from .versions import MODEL_SETS
+from .models import ModelRegistry
 
-SUPPORTED = tuple(sorted((*MODEL_SETS, *CHECKPOINTS)))
+# Compatibility snapshot of built-ins; runtime queries use the registry.
+SUPPORTED = tuple(ModelRegistry.list())
 
 _METADATA = {"MODEL-LICENSE.txt", "ATTRIBUTION.md", "SOURCE.json"}
 _TIMEOUT = 60
 
 
 def required_files(checkpoint):
-    if checkpoint in MODEL_SETS:
-        return set(MODEL_SETS[checkpoint].values())
-    if checkpoint in CHECKPOINTS:
-        return set(Version_Fixed(checkpoint).model_files().values()) | {"frontend.json"}
-    raise ValueError(f"Unknown checkpoint: {checkpoint!r}")
+    return set(ModelRegistry.get(checkpoint).spec.bundle_files)
 
 
 def is_complete_bundle(directory, checkpoint):
@@ -41,7 +37,7 @@ def is_complete_bundle(directory, checkpoint):
     if not all((directory / name).is_file() and (directory / name).stat().st_size
                for name in required_files(checkpoint)):
         return False
-    if checkpoint in CHECKPOINTS:
+    if ModelRegistry.get(checkpoint).spec.frontend_id == "fixed":
         try:
             from .languages.fixed import Language_Fixed
             return Language_Fixed(models_dir=directory).bundle_id == checkpoint
@@ -51,7 +47,7 @@ def is_complete_bundle(directory, checkpoint):
 
 
 def installed_models():
-    return {checkpoint: directory for checkpoint in SUPPORTED
+    return {checkpoint: directory for checkpoint in ModelRegistry.list()
             if (directory := resolve_model_dir(checkpoint))
             and is_complete_bundle(directory, checkpoint)}
 
@@ -73,7 +69,7 @@ def _repository():
 def _asset(checkpoint, repository):
     releases_url = f"https://github.com/{repository}/releases"
     latest_api = f"https://api.github.com/repos/{repository}/releases/latest"
-    name = f"silero-{checkpoint}-onnx-48000.zip"
+    name = ModelRegistry.get(checkpoint).spec.archive_name
     try:
         with _request(latest_api) as response:
             release = json.load(response)
@@ -117,6 +113,7 @@ def _download(asset, destination, repository):
 
 def _unpack(archive, directory, checkpoint):
     needed = required_files(checkpoint)
+    manifest_name = ModelRegistry.get(checkpoint).spec.manifest_name
     with ZipFile(archive) as bundle:
         entries = {}
         for member in bundle.infolist():
@@ -130,9 +127,21 @@ def _unpack(archive, directory, checkpoint):
             entries[name] = member
         if not needed <= entries.keys():
             raise ModelDownloadError("Missing model files: " + ", ".join(sorted(needed - entries.keys())))
-        for name in sorted(needed | (_METADATA & entries.keys())):
+        for name in sorted(needed | ((_METADATA | {manifest_name}) & entries.keys())):
             with bundle.open(entries[name]) as source, (directory / name).open("wb") as target:
                 shutil.copyfileobj(source, target)
+    manifest_path = directory / manifest_name
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (manifest["format"] != 1 or manifest["checkpoint"] != checkpoint
+                or manifest["sample_rate"] != 48000 or set(manifest["files"]) != needed):
+            raise ModelDownloadError("Invalid bundle manifest")
+        for name, record in manifest["files"].items():
+            path = directory / name
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if record["sha256"] != digest or record["bytes"] != path.stat().st_size:
+                raise ModelDownloadError(f"Bundle file hash/size mismatch: {name}")
     if not is_complete_bundle(directory, checkpoint):
         raise ModelDownloadError(f"Invalid model bundle for '{checkpoint}'")
 

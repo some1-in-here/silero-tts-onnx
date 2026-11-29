@@ -15,11 +15,13 @@ from silero_onnx import env, ModelLoadError, ModelNotFoundError  # noqa: E402
 from silero_onnx.strategies import _STRATEGIES, create_strategy  # noqa: E402
 from silero_onnx.strategies.v5 import Strategy_V5  # noqa: E402
 from silero_onnx.strategies.v5_6 import Strategy_V5_6  # noqa: E402
+from silero_onnx.models import ModelRegistry
 from silero_onnx.versions import DEFAULT_VERSION, VERSIONS  # noqa: E402
 
 
 def test_registry_covers_versions():
-    assert set(_STRATEGIES) == set(VERSIONS) == {"v5_ru", "v5_6_ru"}
+    assert set(_STRATEGIES) == set(ModelRegistry.list())
+    assert set(VERSIONS) == {"v5_ru", "v5_6_ru"}
     assert DEFAULT_VERSION == "v5_6_ru"
 
 

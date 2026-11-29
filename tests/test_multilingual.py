@@ -148,7 +148,8 @@ def test_package_allowlist_hashes_and_no_overwrite(tmp_path):
     root = Path(__file__).resolve().parent.parent
     d = data()
     inventory = json.loads((root / "scripts/strategies/multilingual/multilingual-checkpoints.json").read_text(encoding="utf-8"))
-    d.update(id="v3_en", source_sha256=inventory["v3_en"]["sha256"])
+    d.update(id="v3_en", source_sha256=inventory["v3_en"]["sha256"],
+             model_license=inventory["v3_en"]["license"])
     d["graphs"] = {}
     for name in ("acoustic.onnx", "vocoder.onnx"):
         content = b"mock graph for packaging test, not an inference fixture"
@@ -162,7 +163,7 @@ def test_package_allowlist_hashes_and_no_overwrite(tmp_path):
     subprocess.run(command, check=True, capture_output=True)
     with zipfile.ZipFile(output) as z:
         assert set(z.namelist()) == {"acoustic.onnx", "vocoder.onnx", "frontend.json",
-                                    "MODEL-LICENSE.txt", "ATTRIBUTION.md", "SOURCE.json"}
+                                    "MODEL-LICENSE.txt", "ATTRIBUTION.md", "SOURCE.json", "bundle-v3_en.json"}
         assert z.testzip() is None
     assert subprocess.run(command, capture_output=True).returncode != 0
     (tmp_path / "acoustic.onnx").write_bytes(b"corrupt")
