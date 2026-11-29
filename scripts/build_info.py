@@ -13,8 +13,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.strategies._common import HUB_REVISION
-from silero_onnx.models.fixed import CHECKPOINTS, Version_Fixed
-from silero_onnx.versions import MODEL_SETS
+from silero_onnx.models import ModelRegistry
 
 
 def identity(path):
@@ -24,10 +23,7 @@ def identity(path):
 
 
 def payload(checkpoint, directory):
-    if checkpoint in MODEL_SETS:
-        names = MODEL_SETS[checkpoint].values()
-    else:
-        names = [*Version_Fixed(checkpoint).model_files().values(), "frontend.json"]
+    names = ModelRegistry.get(checkpoint).spec.bundle_files
     return {name: identity(directory / name) for name in sorted(names)}
 
 
@@ -37,7 +33,7 @@ def compare_payloads(first, second):
 
 
 def source_identity(checkpoint):
-    if checkpoint in CHECKPOINTS:
+    if ModelRegistry.get(checkpoint).spec.frontend_id == "fixed":
         return identity(ROOT / "models" / "torch" / f"{checkpoint}.pt")
     import torch
     path = (Path(torch.hub.get_dir()) / f"snakers4_silero-models_{HUB_REVISION}"
@@ -47,7 +43,7 @@ def source_identity(checkpoint):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkpoint", choices=sorted((*MODEL_SETS, *CHECKPOINTS)),
+    parser.add_argument("--checkpoint", choices=ModelRegistry.list(),
                         required=True)
     parser.add_argument("--models", type=Path, required=True)
     parser.add_argument("--compare-models", type=Path)
@@ -60,7 +56,7 @@ def main():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "upstream_hub_revision": HUB_REVISION if args.checkpoint in MODEL_SETS else None,
+        "upstream_hub_revision": HUB_REVISION if ModelRegistry.get(args.checkpoint).spec.frontend_id == "ru" else None,
         "source_checkpoint": source_identity(args.checkpoint),
         "dependencies": dict(sorted(
             (dist.metadata["Name"], dist.version) for dist in metadata.distributions()

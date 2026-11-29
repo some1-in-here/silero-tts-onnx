@@ -129,8 +129,8 @@ route.
   through here; tests use the same name constants, so a rename touches one
   place.
 - `versions.py` — backward-compatible projection of the model layer:
-  `MODEL_SETS`, `VERSIONS`, `DEFAULT_VERSION` (`v5_6_ru`). New code
-  imports `silero_onnx.models`.
+  `MODEL_SETS`, `VERSIONS` (legacy Russian-only views), `DEFAULT_VERSION` (`v5_6_ru`). New code
+  queries `ModelRegistry`.
 - `models/` — declarative model-version layer (knows nothing about
   languages/frontends):
   `spec.py` (`ModelSet`, `ModelSpec`: ONNX files, session topology,
@@ -245,7 +245,7 @@ silero/                          # repo root
 │   ├── requirements-export.txt  # build-env installer (extra + CPU torch index)
 │   ├── export.py                # dispatcher for all 12 checkpoints
 │   ├── check_models.py          # deployment check (torch-free, generates nothing)
-│   ├── package_models.py        # release ZIP packer (file list derived from MODEL_SETS)
+│   ├── package_models.py        # registry-driven checkpoint ZIP packer
 │   ├── strategies/              # versioned export tracks (torch allowed here, never in runtime)
 │   │   ├── _common.py           # shared build helpers, gates and logging
 │   │   ├── base.py              # AbstractExportPipeline (prepare→export→validate→finalize)
@@ -310,20 +310,26 @@ silero/                          # repo root
 
 Legend: `[gen]` = generated locally by the named script, never committed
 (`models/`, caches and packaging outputs are git-ignored); everything
-else is versioned source. The per-file generator mapping stays
-maintainable by convention, not by vigilance: each version's exporter
-(v5's per-model `export_<name>.py` steps or the v5_6 `export.py`) writes
-its artifacts into `models/onnx/`, and `check_models.py::EXPECTED`
-holds the I/O contract of every artifact while enforcing full coverage
-of `MODEL_SETS` (both the v5_ru set and the v5_6_ru set). Acoustic input
-names come from `ModelSpec.acoustic_inputs()` rather than a duplicated
-list. Adding a model means one `MODEL_SPECS` entry (`MODEL_SETS` is
-derived from it), one exporter registration (the v5 `STEPS` list or the
-v5_6 `artifacts`/`export_all_onnx`), and one non-acoustic `EXPECTED` row
-(the acoustic input contract comes from `ModelSpec`); a new version track
-also gets an `export.py` step.
-`scripts/package_models.py` derives the release ZIP contents from the
-same `MODEL_SETS`, so a release cannot silently omit a model set.
+else is versioned source. All built-in checkpoint descriptors live in
+`models/spec.py` and are registered by `silero_onnx.models` on import.
+`ModelSpec` declares required graph files, sidecars, I/O contracts,
+capabilities, and archive names. The engine, CLI, downloader, export
+dispatcher, bundle tools, and workflow matrix use `ModelRegistry`.
+The historical Russian-only `MODEL_SETS` and `VERSIONS` views remain
+available for existing callers, not for new tooling.
+
+Export-specific algorithms and reviewed upstream source metadata remain
+in `scripts/strategies/`. Adding a built-in model requires a descriptor,
+the appropriate version/strategy registration, and any genuinely new
+export/validation logic or source metadata. It does not require updating
+CLI lists, packaging lists, or workflow matrices.
+
+After successful export, `scripts/bundle.py` writes a per-checkpoint
+`bundle-<id>.json` with source identity and required file hashes.
+`scripts/check_models.py` validates the common contract and delegates
+specialized gates to the relevant strategy. `scripts/package_models.py`
+validates the manifest, includes only the registered files and metadata,
+and packages one checkpoint.
 
 ## 5. CI workflows
 
@@ -337,8 +343,7 @@ Three workflows, split by cost:
 
 Ordinary branch pushes never export models. E2E uses the existing Russian
 integrity, parity and `pytest --require-models` gates per checkpoint, plus
-fixed-voice waveform checks in both memory modes. All 12 checkpoints are
-independent entries of the same matrix.
+fixed-voice waveform checks in both memory modes. The registry determines the independent entries of the same matrix.
 See [`.github/workflows/README.md`](.github/workflows/README.md).
 
 ## 6. Development principles
@@ -365,17 +370,16 @@ See [`.github/workflows/README.md`](.github/workflows/README.md).
 
 ## Fixed-voice multilingual extension
 
-`multilingual.py` is an opt-in registration/bootstrap and compatibility facade.
+`multilingual.py` is a frontend/strategy registration bootstrap and compatibility facade. All built-in model, strategy, language and frontend registrations are complete when the package is imported; no model data or sessions are loaded by registration.
 It calls `EngineFactory`; it does not open sessions or implement synthesis.
 `Language_Fixed` reads a bundle's literal frontend data and owns the original
 speaker-dependent text rules. `TextFrontend_Fixed` assembles tensors;
-`Version_Fixed` declares each of ten checkpoint IDs and its two/three-session
-topology; `Strategy_Fixed` uses injected sessions and the shared `FeedBuilder`.
+`Version_Fixed` delegates to the same ModelSpec catalog as Russian versions; `Strategy_Fixed` uses injected sessions and the shared `FeedBuilder`.
 The namespace `fixed` intentionally does not replace stress-aware `ru`.
 
 The factory checks a bundle's ID against the selected version before opening
-sessions. `register_multilingual()` checks registry collisions before changing
-registrations and is idempotent; base Russian CLI choices remain unchanged.
+sessions. `register_multilingual()` checks runtime registry collisions before changing
+registrations, is idempotent, and never modifies ModelRegistry; base Russian CLI choices remain unchanged.
 `lower_memory` is an opt-in session-factory option. ModelSet declares a BASIC
 optimization requirement only for fixed spectral iSTFT; acoustic/vocoder and
 existing Russian defaults are unchanged. Shared request validation rejects

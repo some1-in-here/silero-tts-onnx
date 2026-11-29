@@ -7,6 +7,12 @@ Public API is intentionally small::
     audio, _dur = tts.synthesize("Привет, мир!", speaker="xenia")
 """
 from .engine import EngineFactory, SileroTTS
+from .multilingual import register_multilingual as _register_multilingual
+
+# Complete built-in runtime registration before exposing the public API.
+# Registration imports neither model files nor PyTorch and opens no sessions.
+_register_multilingual()
+del _register_multilingual
 
 from .errors import (SileroError, ModelNotFoundError, ModelLoadError,
                      SynthesisError, ModelDownloadError)

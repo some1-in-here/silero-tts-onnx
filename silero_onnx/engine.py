@@ -19,7 +19,6 @@ from .model_paths import resolve_model_dir
 from .frontend import FrontendRegistry, TextFrontend
 from .languages import LanguageRegistry
 from .models import ModelRegistry
-from .models.fixed import CHECKPOINTS
 from .languages.fixed import language_for
 from .ort import create_session
 from .strategies import StrategyFactory
@@ -55,10 +54,11 @@ class EngineFactory:
     """Abstract Factory: builds an engine from (language, model version)."""
 
     @classmethod
-    def create_engine(cls, language_id="ru", version_id=DEFAULT_VERSION,
+    def create_engine(cls, language_id=None, version_id=DEFAULT_VERSION,
                       model_dir=None, data_dir=None, lower_memory=False):
         # Resolve the selected model path before constructing its frontend.
         version = ModelRegistry.get(version_id)
+        language_id = language_id or version.spec.frontend_id
         model_dir = resolve_model_dir(version_id, model_dir,
                                       model_files=version.model_files())
         if language_id == "fixed" and model_dir is None:
@@ -134,12 +134,6 @@ class SileroTTS:
 
     def __init__(self, model_dir=None, data_dir=None,
                  version=DEFAULT_VERSION, language=None, lower_memory=False):
-        if version in CHECKPOINTS:
-            from .multilingual import register_multilingual
-            register_multilingual()
-            language = language or "fixed"
-        else:
-            language = language or "ru"
         self._engine = EngineFactory.create_engine(
             language_id=language, version_id=version,
             model_dir=model_dir, data_dir=data_dir, lower_memory=lower_memory)
@@ -159,13 +153,13 @@ class SileroTTS:
     @property
     def languages(self):
         """Language codes available for this checkpoint's voices."""
-        if self.version in CHECKPOINTS:
+        if self._engine.version.spec.frontend_id == "fixed":
             return sorted({language_for(voice, self.version) for voice in self.speakers})
         return [self.language]
 
     def speakers_for(self, language):
         """Fixed voices for a language, or an empty list for an unknown code."""
-        if self.version in CHECKPOINTS:
+        if self._engine.version.spec.frontend_id == "fixed":
             return [v for v in self.speakers if language_for(v, self.version) == language]
         return self.speakers if language == self.language else []
 

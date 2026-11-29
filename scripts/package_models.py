@@ -1,64 +1,72 @@
-"""Pack a built model directory into the release ZIP (torch-free).
-
-The expected file list comes EXCLUSIVELY from
-silero_onnx.versions.MODEL_SETS (every artifact every supported version
-needs), so a release can never silently omit a model set. Missing files
-abort the pack BEFORE anything is written; the zip is flat (basenames
-only), one entry per required model.
-
-Used by the release workflow and the manual full-E2E workflow (packaging
-dry-run): both build into models/onnx/ first, then package.
-
-Usage:
-  python scripts/package_models.py [--models models/onnx]
-                                   [--zip models/silero_onnx_models.zip]
-"""
+"""Package any registered checkpoint from a verified export manifest."""
 import argparse
+import hashlib
+import json
 import os
+from pathlib import Path
 import sys
-import zipfile
+import tempfile
+from zipfile import ZipFile, ZIP_DEFLATED
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from silero_onnx.models import ModelRegistry
+from scripts.bundle import bundle_directory, validate_bundle
+from scripts.build_info import identity
+from silero_onnx.versions import DEFAULT_VERSION
 
 
-def expected_names():
-    """Every .onnx filename any supported version needs (sorted)."""
-    from silero_onnx.versions import MODEL_SETS  # torch-free
-    return sorted({f for files in MODEL_SETS.values() for f in files.values()})
+def package(checkpoint, directory, output):
+    spec = ModelRegistry.get(checkpoint).spec
+    directory, output = Path(directory), Path(output)
+    manifest = validate_bundle(checkpoint, directory)
+    source = manifest["source"]
+    license_file = ROOT / ("licenses/silero-LICENSE_CIS" if source["license"] == "MIT" else "LICENSE")
+    notice = (ROOT / "MULTILINGUAL-NOTICES.md").read_text(encoding="utf-8") if spec.frontend_id == "fixed" else (
+        "Original models: Silero Team (https://github.com/snakers4/silero-models). "
+        "ONNX conversion and runtime: silero-tts-onnx contributors.\n")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if output.exists():
+        raise FileExistsError(f"Refusing to overwrite {output}")
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        archive = Path(temp) / "bundle.zip"
+        with ZipFile(archive, "x", compression=ZIP_DEFLATED, compresslevel=6) as z:
+            for name in sorted(spec.bundle_files):
+                z.write(directory / name, name)
+            z.writestr(spec.manifest_name, json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+            z.write(license_file, "MODEL-LICENSE.txt")
+            z.writestr("ATTRIBUTION.md", notice)
+            z.writestr("SOURCE.json", json.dumps(source, indent=2, sort_keys=True))
+        with ZipFile(archive) as z:
+            # Compare actual archived bytes, not just the pre-pack file hashes.
+            # ZipExtFile also checks CRC while reading the complete entry.
+            for name in z.namelist():
+                with z.open(name) as stream:
+                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                if name in manifest["files"]:
+                    record = manifest["files"][name]
+                    if digest != record["sha256"] or z.getinfo(name).file_size != record["bytes"]:
+                        raise ValueError(f"Archive payload changed during packaging: {name}")
+        # No overwrite, including another packager racing for the same path.
+        os.link(archive, output)
+    print(json.dumps({"file": str(output), **identity(output)}, indent=2))
+    return output
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--models", default=os.path.join(ROOT, "models", "onnx"),
-                    help="built model directory (from export.py)")
-    ap.add_argument("--zip", dest="zip_path",
-                    default=os.path.join(ROOT, "models",
-                                         "silero_onnx_models.zip"),
-                    help="output zip path (inside git-ignored models/ "
-                         "by default)")
-    from silero_onnx.versions import MODEL_SETS
-    ap.add_argument("--version", choices=sorted(MODEL_SETS),
-                    help="package only this Russian checkpoint, including its shared graphs")
-    a = ap.parse_args()
-
-    names = sorted(MODEL_SETS[a.version].values()) if a.version else expected_names()
-    missing = [n for n in names
-               if not os.path.isfile(os.path.join(a.models, n))]
-    if missing:
-        raise SystemExit(
-            "package_models: FAILED: missing " + ", ".join(missing)
-            + " in " + a.models + " (MODEL_SETS lists them as required; "
-            "run scripts/export.py first)")
-    with zipfile.ZipFile(a.zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for n in names:
-            z.write(os.path.join(a.models, n), n)
-    print("package_models: %d models packed -> %s (%.1f MB)"
-          % (len(names), a.zip_path, os.path.getsize(a.zip_path) / 1e6),
-          flush=True)
-    for n in names:
-        print("  " + n, flush=True)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", choices=ModelRegistry.list(), default=DEFAULT_VERSION)
+    parser.add_argument("--models", type=Path, default=ROOT / "models/onnx")
+    parser.add_argument("--zip", type=Path, help="output archive (default: models/<checkpoint ZIP>)")
+    args = parser.parse_args(argv)
+    spec = ModelRegistry.get(args.version).spec
+    try:
+        package(args.version, bundle_directory(args.models, args.version),
+                args.zip or ROOT / "models" / spec.archive_name)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(1, f"package_models: {error}\n")
 
 
 if __name__ == "__main__":

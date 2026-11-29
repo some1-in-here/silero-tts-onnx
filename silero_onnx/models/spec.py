@@ -19,6 +19,8 @@ class ModelSet:
         default_factory=lambda: frozenset({"stress", "ngram"}))
     #: Artifact-scoped compatibility policy; empty preserves existing defaults.
     basic_optimization_models: FrozenSet[str] = field(default_factory=frozenset)
+    graph_io: Dict[str, Tuple[Tuple[str, ...], Tuple[str, ...]]] = field(default_factory=dict)
+    acoustic_outputs: Tuple[str, ...] = ("mel", "dur")
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,25 @@ class ModelSpec:
     requires_gt_pitch: bool = False
     #: Mel silence fill dumped from the upstream checkpoint (fx_pauses).
     pause_sil_value: float = -8.0
+    frontend_id: str = "ru"
+    sidecar_files: Tuple[str, ...] = ()
+
+    @property
+    def bundle_files(self) -> Tuple[str, ...]:
+        return tuple(self.model_files.values()) + self.sidecar_files
+
+    @property
+    def graph_io(self):
+        return {**self.model_set.graph_io,
+                "acoustic": (self.acoustic_inputs, self.model_set.acoustic_outputs)}
+
+    @property
+    def archive_name(self) -> str:
+        return f"silero-{self.version_id}-onnx-48000.zip"
+
+    @property
+    def manifest_name(self) -> str:
+        return f"bundle-{self.version_id}.json"
 
     @property
     def model_files(self) -> Dict[str, str]:
@@ -68,13 +89,24 @@ class ModelSpec:
 
     def validate_model_dir(self, model_dir: str) -> List[str]:
         import os
-        return [fname for fname in self.model_files.values()
+        return [fname for fname in self.bundle_files
                 if not os.path.isfile(os.path.join(model_dir, fname))]
 
 
 # Future versions (not registered).
 # _EMPTY_SET = ModelSet(model_files={}, session_topology=(),
 #                       acoustic_inputs=())
+
+_SHARED_IO = {
+    "stress": (("input_ids", "homo_start_ids", "homo_end_ids"), ("logits",)),
+    "ngram": (("ind", "offsets"), ("stress_logits", "yo_logits")),
+}
+_SPECTRAL_IO = {
+    "vocoder": (("mel",), ("mag", "x", "y")),
+    "istft": (("mag", "x", "y"), ("audio",)),
+}
+_WAVEFORM_IO = {"vocoder": (("mel",), ("audio",))}
+_PREDICTOR_INPUTS = ("text", "speaker_ids", "mask", "type_ids", "focus_mask")
 
 _MODEL_SET_V5 = ModelSet(
     model_files={
@@ -86,6 +118,7 @@ _MODEL_SET_V5 = ModelSet(
     },
     session_topology=("stress", "ngram", "acoustic", "vocoder", "istft"),
     acoustic_inputs=("sequence", "speaker_ids", "durs_rate", "pitch_coefs"),
+    graph_io={**_SHARED_IO, **_SPECTRAL_IO},
 )
 
 _MODEL_SET_V56 = ModelSet(
@@ -101,6 +134,9 @@ _MODEL_SET_V56 = ModelSet(
                       "acoustic", "vocoder"),
     acoustic_inputs=("sequence", "speaker_ids", "durs_rate", "gt_durs",
                      "gt_pitch", "pitch_coefs", "type_ids", "focus_mask"),
+    graph_io={**_SHARED_IO, **_WAVEFORM_IO,
+              "dur_predictor": (_PREDICTOR_INPUTS, ("dur",)),
+              "pitch_predictor": (_PREDICTOR_INPUTS, ("pitch",))},
 )
 
 MODEL_SPECS: Dict[str, ModelSpec] = {
@@ -148,15 +184,42 @@ MODEL_SPECS: Dict[str, ModelSpec] = {
 }
 
 
+def _fixed_spec(checkpoint, *, spectral):
+    files = {"acoustic": "acoustic.onnx", "vocoder": "vocoder.onnx"}
+    if spectral:
+        files["istft"] = "istft.onnx"
+    return ModelSpec(
+        checkpoint, "Silero " + checkpoint,
+        ModelSet(files, tuple(files), ("sequence", "speaker_ids", "durs_rate", "pitch_coefs"),
+                 shared_models=frozenset(),
+                 basic_optimization_models=frozenset({"istft"}) if spectral else frozenset(),
+                 graph_io=dict(_SPECTRAL_IO if spectral else _WAVEFORM_IO),
+                 acoustic_outputs=("mel", "duration")),
+        supports_stress=False, supports_ssml=False, supports_pitch=True,
+        has_pitch_coefs_input=True, frontend_id="fixed", sidecar_files=("frontend.json",),
+    )
+
+
+# All built-in checkpoint descriptors are available without loading models.
+MODEL_SPECS.update({
+    checkpoint: _fixed_spec(checkpoint, spectral=spectral)
+    for checkpoint, spectral in (
+        ("v3_en", False), ("v3_de", False), ("v3_es", False), ("v3_fr", False),
+        ("v4_indic", False), ("v4_cyrillic", False),
+        ("v5_turkic", True), ("v5_caucasian", True),
+        ("v5_cis_base_nostress", True), ("v5_cis_ext", True),
+    )
+})
+
+
 def get_spec(version_id: str) -> ModelSpec:
-    if version_id not in MODEL_SPECS:
-        raise ValueError(f"unknown model version '{version_id}', available: "
-                         f"{list_versions()}")
-    return MODEL_SPECS[version_id]
+    from .registry import ModelRegistry
+    return ModelRegistry.get(version_id).spec
 
 
 def list_versions() -> List[str]:
-    return sorted(MODEL_SPECS)
+    from .registry import ModelRegistry
+    return ModelRegistry.list()
 
 
 __all__ = ["ModelSpec", "ModelSet", "MODEL_SPECS", "get_spec",

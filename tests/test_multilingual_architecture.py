@@ -49,7 +49,9 @@ def bundle(tmp_path, monkeypatch):
     return tmp_path, calls
 
 
-def test_registration_is_opt_in_idempotent_and_preserves_russian():
+def test_registration_is_idempotent_and_preserves_all_builtin_versions():
+    assert len(ModelRegistry.list()) == 12
+    assert set(CHECKPOINTS) <= set(ModelRegistry.list())
     original = {key: ModelRegistry.get(key) for key in ModelRegistry.list()}
     register_multilingual()
     register_multilingual()
@@ -61,6 +63,8 @@ def test_registration_is_opt_in_idempotent_and_preserves_russian():
 
 
 def test_registration_collision_is_atomic():
+    LanguageRegistry.unregister('fixed')
+    FrontendRegistry.unregister('fixed')
     LanguageRegistry.register('fixed', object)
     before = ModelRegistry.list()
     with pytest.raises(ValueError, match='collision'):

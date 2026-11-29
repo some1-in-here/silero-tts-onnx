@@ -40,16 +40,19 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Verify all 12 archives are present
+      - name: Verify all registered checkpoint archives are present
+        env:
+          EXPECTED_ARCHIVES: ${{ needs.build.outputs.archives }}
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           from zipfile import ZipFile
 
-          inventory = Path("scripts/strategies/multilingual/multilingual-checkpoints.json")
-          checkpoints = ["v5_ru", "v5_6_ru", *json.loads(inventory.read_text(encoding="utf-8"))]
-          expected = {f"silero-{name}-onnx-48000.zip" for name in checkpoints}
+          expected = set(json.loads(os.environ["EXPECTED_ARCHIVES"]))
+          if not expected:
+              raise SystemExit("The export matrix returned no expected archives")
           actual = {p.name for p in Path("dist").glob("*.zip")}
           if actual != expected:
               raise SystemExit(f"Missing: {sorted(expected - actual)}; unexpected: {sorted(actual - expected)}")

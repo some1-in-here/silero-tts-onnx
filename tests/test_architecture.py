@@ -102,7 +102,7 @@ class Version_NoStress(AbstractModelVersion):
 
 
 def test_registries_and_naming_contract():
-    assert LanguageRegistry.list() == ["ru"]
+    assert LanguageRegistry.list() == ["fixed", "ru"]
     assert isinstance(LanguageRegistry.get("ru"), Language_Ru)
     assert ModelRegistry.get("v5_ru").__class__ is Version_V5Ru
     assert ModelRegistry.get("v5_6_ru").__class__ is Version_V56
@@ -451,7 +451,7 @@ def test_text_frontend_ru_uses_injected_language():
 
 
 def test_frontend_registry_routes_by_language_and_accepts_extensions():
-    assert FrontendRegistry.list() == ["ru"]
+    assert FrontendRegistry.list() == ["fixed", "ru"]
     fe = FrontendRegistry.get("ru", language=Language_NoStress())
     assert isinstance(fe, TextFrontend_Ru)
     assert isinstance(FrontendRegistry.get(
@@ -537,22 +537,15 @@ def test_runtime_import_graph_is_torch_free():
                     name, node.module)
 
 
-def test_check_models_acoustic_io_is_derived_from_model_specs():
-    import importlib.util
-
-    path = os.path.join(ROOT, "scripts", "check_models.py")
-    spec = importlib.util.spec_from_file_location("check_models_contract",
-                                                   path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    from silero_onnx.versions import MODEL_SETS
-
-    for version in MODEL_SPECS.values():
-        acoustic = version.model_files["acoustic"]
-        assert module.EXPECTED[acoustic][0] == list(version.acoustic_inputs)
-    artifacts = {f for files in MODEL_SETS.values() for f in files.values()}
-    assert artifacts <= set(module.EXPECTED)
+def test_check_models_graph_io_is_derived_from_model_specs():
+    for key in ModelRegistry.list():
+        spec = ModelRegistry.get(key).spec
+        assert set(spec.graph_io) == set(spec.model_files)
+        assert spec.graph_io["acoustic"][0] == spec.acoustic_inputs
+        assert spec.graph_io["acoustic"][1] == (
+            ("mel", "duration") if spec.frontend_id == "fixed" else ("mel", "dur"))
+        assert spec.graph_io["vocoder"][1] == (
+            ("mag", "x", "y") if "istft" in spec.model_files else ("audio",))
 
 
 def test_ort_session_policy_is_reproducible():

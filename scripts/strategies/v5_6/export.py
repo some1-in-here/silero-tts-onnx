@@ -2,7 +2,7 @@
 
 Isolated per-version orchestrator: everything v5_6 lives in scripts/strategies/v5_6/
 and never touches the v5 exporters. Output paths come EXCLUSIVELY from
-silero_onnx.versions.MODEL_SETS["v5_6_ru"] (no hardcoded filenames).
+ModelRegistry.get("v5_6_ru").model_files() (no hardcoded filenames).
 
 Route (measured, not assumed): direct lowering of the v5_6 TorchScript
 graphs is impossible on torch 2.14 — three independent blockers, each
@@ -88,13 +88,13 @@ from _common import (HUB_REPO, DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
                      package_data_path, seed_all, stochastic_probe,
                      write_speakers_json)
 from base import AbstractExportPipeline  # noqa: E402
-from silero_onnx.versions import MODEL_SETS  # torch-free: safe in build env
+from silero_onnx.models import ModelRegistry  # torch-free: safe in build env
 
 from build import build_acoustic56, build_main, transplant_predictors, transplant_tacotron, transplant_vocoder
 
 MODEL_TAG = "v5_6_ru"
 HUB_SPEAKER = "v5_6_ru"
-FILES = MODEL_SETS[MODEL_TAG]
+FILES = ModelRegistry.get(MODEL_TAG).model_files()
 
 # Full-chain ORT-vs-torch waveform bar. The component gates stay much
 # tighter (mel 1e-4, vocoder 1e-3); the e2e path accumulates four
@@ -760,7 +760,7 @@ def _run_export(out_dir):
     log = Logger()
     begin(log, "export.py (v5_6)",
           "acoustic/dur/pitch/vocoder %s.onnx" % MODEL_TAG)
-    log.log("MODEL_SETS[%s] = %s" % (MODEL_TAG, FILES))
+    log.log("ModelRegistry[%s] = %s" % (MODEL_TAG, FILES))
     os.makedirs(out_dir, exist_ok=True)
     try:
         part, jm = load_source(log)
@@ -806,7 +806,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR,
                     help="destination root (filenames from "
-                         "MODEL_SETS[%s])" % MODEL_TAG)
+                         "ModelRegistry[%s])" % MODEL_TAG)
     a = ap.parse_args()
     ExportPipeline_V56(a.out_dir).run()
 
