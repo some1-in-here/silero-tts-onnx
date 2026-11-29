@@ -16,9 +16,9 @@ def main():
     parser.add_argument("--model-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parents[3]
     data = json.loads((args.model_dir / "frontend.json").read_text(encoding="utf-8"))
-    inventory = json.loads((root / "scripts/multilingual-checkpoints.json").read_text(encoding="utf-8"))
+    inventory = json.loads((Path(__file__).resolve().with_name("multilingual-checkpoints.json")).read_text(encoding="utf-8"))
     identity = inventory[data["id"]]
     if data["source_sha256"] != identity["sha256"]:
         raise ValueError("Source checkpoint identity is not reviewed")

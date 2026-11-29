@@ -29,7 +29,7 @@ from silero_onnx.ngram_accentor import OnnxNgram  # noqa: E402
 
 def _default_models():
     """Model dir for tests: SILERO_ONNX_MODELS override, else the local
-    build output (<repo>/models/onnx from scripts/export_all.py).
+    build output (<repo>/models/onnx from scripts/export.py).
 
     Resolution only: whether a test can actually run against it is
     decided by the markers (tests/conftest.py) — model tests skip with

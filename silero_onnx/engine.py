@@ -21,6 +21,8 @@ from . import env
 from .frontend import FrontendRegistry, TextFrontend, load_speaker_map
 from .languages import LanguageRegistry
 from .models import ModelRegistry
+from .models.fixed import CHECKPOINTS
+from .languages.fixed import Language_Fixed, language_for
 from .ort import create_session
 from .strategies import StrategyFactory
 from .versions import DEFAULT_VERSION, MODEL_SETS, VERSIONS
@@ -147,7 +149,14 @@ class SileroTTS:
     """Version- and language-selected facade (defaults: ru, v5_6_ru)."""
 
     def __init__(self, model_dir=None, data_dir=None,
-                 version=DEFAULT_VERSION, language="ru", lower_memory=False):
+                 version=DEFAULT_VERSION, language=None, lower_memory=False):
+        if version in CHECKPOINTS:
+            from .multilingual import register_multilingual
+            register_multilingual()
+            language = language or "fixed"
+            model_dir = model_dir or env.models_dir() or None
+        else:
+            language = language or "ru"
         self._engine = EngineFactory.create_engine(
             language_id=language, version_id=version,
             model_dir=model_dir, data_dir=data_dir, lower_memory=lower_memory)
@@ -163,6 +172,19 @@ class SileroTTS:
     @property
     def speakers(self):
         return self._engine.speakers
+
+    @property
+    def languages(self):
+        """Language codes available for this checkpoint's voices."""
+        if self.version in CHECKPOINTS:
+            return sorted({language_for(voice, self.version) for voice in self.speakers})
+        return [self.language]
+
+    def speakers_for(self, language):
+        """Fixed voices for a language, or an empty list for an unknown code."""
+        if self.version in CHECKPOINTS:
+            return [v for v in self.speakers if language_for(v, self.version) == language]
+        return self.speakers if language == self.language else []
 
     def synthesize(self, *args, **kwargs):
         return self._engine.synthesize(*args, **kwargs)
@@ -376,22 +398,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         prog="silero-onnx",
         usage="%(prog)s [options] [text]",
-        description="Torch-free Silero RU TTS (48 kHz)",
+        description="Torch-free Silero TTS (48 kHz)",
         epilog="run `silero-onnx --examples` for usage examples",
         formatter_class=ColorHelpFormatter)
-    ap.add_argument("text", nargs="?", help="Russian text to synthesize")
+    ap.add_argument("text", nargs="?", help="text to synthesize")
     ap.add_argument("-o", "--output", default="out.wav", help="output WAV path")
-    ap.add_argument("--speaker", metavar="SPEAKER_NAME", default="xenia",
+    ap.add_argument("--speaker", metavar="SPEAKER_NAME",
                     help="voice name (see --speaker-list)")
     ap.add_argument("--models-dir", metavar="MODELS_DIR", default=None,
                     help="dir with the self-contained .onnx model files")
     ap.add_argument("--model-version", metavar="VERSION",
-                    default=DEFAULT_VERSION, choices=sorted(VERSIONS),
-                    help=f"model set version: v5_6_ru (emphasis markers; "
-                         f"default {DEFAULT_VERSION}) or v5_ru (classic "
-                         f"pipeline)")
+                    default=DEFAULT_VERSION, choices=sorted((*VERSIONS, *CHECKPOINTS)),
+                    help="checkpoint to use (see --model-list)")
+    ap.add_argument("--language", "--lang", help="language of the voice (see --language-list)")
+    ap.add_argument("--language-list", action="store_true", help="list languages for this checkpoint")
     ap.add_argument("--speaker-list", action="store_true",
-                    help="list voices and exit (no models needed)")
+                    help="list voices for this checkpoint")
     ap.add_argument("--model-list", action="store_true",
                     help="list model versions and exit (no models needed)")
     ap.add_argument("--ssml", action="store_true",
@@ -403,27 +425,41 @@ def main(argv=None):
         print(examples_text())
         return
     if a.model_list:
-        print(" ".join(sorted(VERSIONS)))
+        print(" ".join(sorted((*VERSIONS, *CHECKPOINTS))))
         return
-    if a.speaker_list:
-        try:
-            table = load_speaker_map()
-        except (OSError, ValueError, KeyError) as e:
-            raise SystemExit(
-                f"silero-onnx: error: cannot load speaker map: {e}")
-        print(" ".join(sorted(table)))
-        return
-    model_dir = a.models_dir or _cli_models_dir(a.model_version)
-    tts = SileroTTS(model_dir=model_dir, version=a.model_version)
-    if not a.text:
-        raise SystemExit("silero-onnx: error: no text given (see --help)")
+    fixed = a.model_version in CHECKPOINTS
+    model_dir = a.models_dir or (env.models_dir() if fixed else _cli_models_dir(a.model_version))
     try:
-        tts.synthesize_to_file(a.text, a.output, a.speaker, ssml=a.ssml)
-    except ValueError as e:
+        if fixed:
+            language = Language_Fixed(models_dir=model_dir or None)
+            if language.bundle_id != a.model_version:
+                ap.error(f"expected {a.model_version}, found {language.bundle_id}")
+            voices = {voice: language_for(voice, a.model_version)
+                      for voice in language.get_speakers()}
+        else:
+            voices = dict.fromkeys(load_speaker_map(), "ru")
+        if a.language_list:
+            print(" ".join(sorted(set(voices.values()))))
+            return
+        choices = sorted(v for v in voices if not a.language or voices[v] == a.language)
+        if not choices:
+            ap.error(f"no voices for language {a.language!r} in {a.model_version}")
+        if a.speaker_list:
+            print(" ".join(choices))
+            return
+        speaker = a.speaker or (choices[0] if fixed else "xenia")
+        if speaker not in choices:
+            ap.error(f"unknown speaker '{speaker}' for this selection (see --speaker-list)")
+        if not a.text:
+            ap.error("no text given (see --help)")
+        tts = SileroTTS(model_dir=model_dir, version=a.model_version)
+        kwargs = {"lang": voices[speaker]} if fixed else {}
+        tts.synthesize_to_file(a.text, a.output, speaker, ssml=a.ssml, **kwargs)
+    except (ValueError, OSError, KeyError) as e:
         raise SystemExit(f"silero-onnx: error: {e}")
     import soundfile as sf
     info = sf.info(a.output)
-    print(_paint("32", f"saved {a.output}: {info.duration:.2f}s, {a.speaker}"))
+    print(_paint("32", f"saved {a.output}: {info.duration:.2f}s, {speaker}"))
     assert "torch" not in sys.modules, "torch leaked into torch-free runtime!"
 
 

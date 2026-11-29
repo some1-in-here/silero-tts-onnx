@@ -16,7 +16,7 @@ Gates:
     probe; then L2 stochastic (5 seeded random spectra, atol=1e-3).
 
 The T-reference comes from the generated fixture
-(<out-dir>/fixtures/spec_ref.pt, via scripts/make_fixtures.py) — run from
+(<out-dir>/fixtures/spec_ref.pt, via scripts/strategies/v5/make_fixtures.py) — run from
 the repo root so relative paths resolve.
 
 Usage (from the repo root, build env installed):
@@ -30,9 +30,9 @@ import os
 import sys
 
 # Path bootstrap for `python scripts/strategies/v5/<this>.py`
-# (v5 blocks live next to this file; shared _common in scripts/).
+# (v5 blocks live next to this file; shared _common in scripts/strategies/).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in (os.path.dirname(os.path.dirname(_HERE)), _HERE):
+for _p in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 del _HERE, _p
@@ -61,7 +61,7 @@ def main():
     if not os.path.isfile(fx_file):
         raise SystemExit(
             "export_istft: missing fixture " + fx_file + " — run "
-            "python scripts/make_fixtures.py (or export_all.py) first")
+            "python scripts/strategies/v5/make_fixtures.py (or export.py) first")
     ref = torch.load(fx_file, weights_only=True)
     cases = {
         ("real%d" % ref["mag"].shape[2]): (ref["mag"], ref["x"], ref["y"]),

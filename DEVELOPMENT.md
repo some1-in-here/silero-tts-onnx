@@ -238,16 +238,17 @@ silero/                          # repo root
 │                                 # pause (sil_value for fx_pauses)
 ├── scripts/                     # one-off build: torch allowed, dormant after build
 │   ├── requirements-export.txt  # build-env installer (extra + CPU torch index)
-│   ├── export_all.py            # orchestrator: fixtures → v5 (5 new) → v5_6 (4 new; 2 shared)
-│   ├── make_fixtures.py         # [gen] fixtures + speakers/symbols.json validation + result log
+│   ├── export.py                # dispatcher for all 12 checkpoints
 │   ├── check_models.py          # deployment check (torch-free, generates nothing)
-│   ├── check_parity.py          # torch-vs-ONNX e2e parity (build env only, generates nothing)
 │   ├── package_models.py        # release ZIP packer (file list derived from MODEL_SETS)
-│   ├── _common.py               # L1/L2 gates, seeds, unified `# header → gates → RESULT` log format
 │   ├── strategies/              # versioned export tracks (torch allowed here, never in runtime)
+│   │   ├── _common.py           # shared build helpers, gates and logging
 │   │   ├── base.py              # AbstractExportPipeline (prepare→export→validate→finalize)
+│   │   ├── multilingual/        # fixed-voice exporter, checkpoints, checks, packaging and inventories
 │   │   ├── v5/                  # everything v5-specific
 │   │   │   ├── export.py        # ExportPipeline_V5: the 5 exporters in order
+│   │   │   ├── make_fixtures.py # Russian export references (stress + v5 spectrum)
+│   │   │   ├── check_parity.py  # v5 torch-vs-ONNX e2e parity
 │   │   │   ├── export_acoustic.py / export_vocoder.py / export_istft.py /
 │   │   │   │   export_stress.py / export_ngram.py  # per-model exporters (path bootstrap inside)
 │   │   │   ├── build.py         # canonical build import (build_acoustic)
@@ -315,7 +316,7 @@ list. Adding a model means one `MODEL_SPECS` entry (`MODEL_SETS` is
 derived from it), one exporter registration (the v5 `STEPS` list or the
 v5_6 `artifacts`/`export_all_onnx`), and one non-acoustic `EXPECTED` row
 (the acoustic input contract comes from `ModelSpec`); a new version track
-also gets an `export_all.py` step.
+also gets an `export.py` step.
 `scripts/package_models.py` derives the release ZIP contents from the
 same `MODEL_SETS`, so a release cannot silently omit a model set.
 
@@ -326,7 +327,7 @@ Three GitHub Actions workflows, split by cost:
 | Workflow | Trigger | What it runs |
 |---|---|---|
 | `ci.yml` | every push (any branch) + pull requests + manual (`workflow_dispatch`) | torch-free, model-free: runtime + dev extras, torch-free import and light CLI smoke checks, `pytest` — model-dependent tests skip and are reported in one summary line (per-test reasons available with `-rs`; see `tests/conftest.py`) |
-| `e2e.yml` | every push to `master` (default branch; merges included) + manual (`workflow_dispatch`; pick any branch in the Run workflow dialog) | full pipeline: build env → `export_all.py` (both model sets) → `check_models.py` (all 9 artifacts) → `check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run; gate logs summarized and uploaded |
+| `e2e.yml` | every push to `master` (default branch; merges included) + manual (`workflow_dispatch`; pick any branch in the Run workflow dialog) | full pipeline: build env → `export.py` (both model sets) → `check_models.py` (all 9 artifacts) → `strategies/v5/check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run; gate logs summarized and uploaded |
 | `export_and_release.yml` | `v*` tags (or manual dispatch) | same export/validate/test chain, then packages and publishes the GitHub Release (ZIP + individual models) |
 
 Model tests carry the `requires_models` (v5_ru set) or `requires_v56`
@@ -376,7 +377,7 @@ optimization requirement only for fixed spectral iSTFT; acoustic/vocoder and
 existing Russian defaults are unchanged. Shared request validation rejects
 unknown speakers, SSML and unsupported rates before fixed-model inference.
 
-Run `scripts/check_multilingual_architecture.py` against the retained model and
+Run `scripts/strategies/multilingual/check_architecture.py` against the retained model and
 fixture roots for all original-waveform gates through both public APIs and
 both memory modes. The original conversion gates and limitations remain in
 `docs/multilingual-evaluation.md`; layering is not a new linguistic-quality claim.
@@ -396,6 +397,6 @@ both memory modes. The original conversion gates and limitations remain in
    rejected (broken loads, destroyed vocoder quality, zero speedup).
 4. Batch synthesis (B>1) by generalizing the three single-utterance fast paths.
 5. Model regeneration: the export factory lives in `scripts/`
-   (`python scripts/export_all.py` from the repo root, needs the torch
+   (`python scripts/export.py --v5_ru --v5_6_ru --flat-russian` from the repo root, needs the torch
    build env); reference fixtures are generated, not versioned
-   (`scripts/make_fixtures.py` step 0 → `models/onnx/fixtures/`, git-ignored).
+   (`scripts/strategies/v5/make_fixtures.py` step 0 → `models/onnx/fixtures/`, git-ignored).

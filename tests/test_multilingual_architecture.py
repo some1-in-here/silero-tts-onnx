@@ -125,3 +125,29 @@ def test_language_hint_is_request_local(bundle):
     tts.synthesize('world', 'en_0')
     assert tts.data == data()
     assert len(calls) == 4
+
+
+def test_cli_selects_language_and_voice(bundle, capsys):
+    from silero_onnx.engine import main
+    import soundfile as sf
+    path, calls = bundle
+    options = ['--models-dir', str(path), '--model-version', 'v3_en']
+    main([*options, '--language-list'])
+    assert capsys.readouterr().out.split() == ['en']
+    main([*options, '--language', 'en', '--speaker-list'])
+    assert capsys.readouterr().out.split() == ['en_0']
+    assert not calls
+    with pytest.raises(SystemExit):
+        main([*options, '--language', 'de', 'hello'])
+    output = path / 'cli.wav'
+    main([*options, '--language', 'en', '--speaker', 'en_0', '-o', str(output), 'hello'])
+    assert sf.info(output).samplerate == 48000
+    assert len(calls) == 2
+
+
+def test_release_archive_inventory_matches_checkpoint_list():
+    inventory = Path(__file__).resolve().parents[1] / 'scripts/strategies/multilingual/multilingual-archives.json'
+    archives = json.loads(inventory.read_text())
+    assert set(archives) == set(CHECKPOINTS)
+    assert all(row['file'] == f'silero-{key}-onnx-48000.zip'
+               for key, row in archives.items())

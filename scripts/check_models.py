@@ -10,7 +10,7 @@ Verifies, without torch:
   3. a short end-to-end synthesis works through SileroTTS for BOTH
      versions (v5_ru and the default v5_6_ru).
 
-Deployment utility: run once after scripts/export_all.py (or whenever
+Deployment utility: run once after scripts/export.py --v5_ru --v5_6_ru --flat-russian (or whenever
 models/onnx/ is refreshed). NOT part of the runtime; never called by
 tests.
 

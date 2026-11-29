@@ -23,9 +23,9 @@ import os
 import sys
 
 # Path bootstrap for `python scripts/strategies/v5/<this>.py`
-# (v5 blocks live next to this file; shared _common in scripts/).
+# (v5 blocks live next to this file; shared _common in scripts/strategies/).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in (os.path.dirname(os.path.dirname(_HERE)), _HERE):
+for _p in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 del _HERE, _p

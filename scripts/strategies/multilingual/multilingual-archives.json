@@ -1,0 +1,52 @@
+{
+  "v5_turkic": {
+    "file": "silero-v5_turkic-onnx-48000.zip",
+    "sha256": "7cc81ec4d8b73f56a69bd8aad2d6bc970599a80b5c8efe584710c57988911213",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1XpheqjxugBkVIAXIVQYz-OXioYe1D6yV"
+  },
+  "v5_caucasian": {
+    "file": "silero-v5_caucasian-onnx-48000.zip",
+    "sha256": "4916f4cf3873f18e2917a536f653f574aea06941b043c5bff461fcb6d02aec97",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1cLZTrL-4_pQnu2OBjvJtCND5Se1Py26P"
+  },
+  "v5_cis_base_nostress": {
+    "file": "silero-v5_cis_base_nostress-onnx-48000.zip",
+    "sha256": "b3e94a87546a7019090c91d81c8ec9fc0ce996af1bd5b5c3a83acf167e3e9d42",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1hbY66VEZEeoZfjLz-rP2uSG2r87kR4fN"
+  },
+  "v5_cis_ext": {
+    "file": "silero-v5_cis_ext-onnx-48000.zip",
+    "sha256": "0be3ea0cb1a3d73b225280bc614c01822a845d433c8899ebb721a69ed79155cc",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1yGLOR_s5cQyy8oUZP_VhMGA36O9rlWtM"
+  },
+  "v4_indic": {
+    "file": "silero-v4_indic-onnx-48000.zip",
+    "sha256": "a53aee9a4dff5a6cd9e1964bbca24ec432036873365185b8a0e7883b9b30ca95",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1A-K4EFtxyeYUAY8ebZbhLm_w4Lh1WuYv"
+  },
+  "v4_cyrillic": {
+    "file": "silero-v4_cyrillic-onnx-48000.zip",
+    "sha256": "1d22d3f4fe55894a664fadbbbe0193cfae545474cb4c5e3588c6261c0d6e289b",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1jkDtmo4w8MdHNb4klITUrqA-c85B4Lfm"
+  },
+  "v3_de": {
+    "file": "silero-v3_de-onnx-48000.zip",
+    "sha256": "e08b2dd18e5e9ef2b60d7404c7dad5dace54873ce230c123934874ae37ddc033",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1yPJ3ihyBBQ0vt_XmfaxsUI93PVX2kmKb"
+  },
+  "v3_es": {
+    "file": "silero-v3_es-onnx-48000.zip",
+    "sha256": "d912acd91bbcc05258151b5952797b8bddede60f5f08926ed38c49063eb4d46f",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1QEMpO0lofCO3dVfoPhgZ8fK-qkRpERV3"
+  },
+  "v3_fr": {
+    "file": "silero-v3_fr-onnx-48000.zip",
+    "sha256": "d25b617a1bf1f2d104d0a185d13e3e28735388947785de6860f337f695951c81",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1WctPVNplSYvUKPrA-u9bLYI4qgvldmyO"
+  },
+  "v3_en": {
+    "file": "silero-v3_en-onnx-48000.zip",
+    "sha256": "d6c24754f4f9030c69a51400491515a4b990c7e6e51236c45e98c3de46c628f4",
+    "handoff_url": "https://drive.usercontent.google.com/download?export=download&confirm=t&id=1_XZQQLeCPlgLHqAaUYGjZcJ3cu1xfIjk"
+  }
+}

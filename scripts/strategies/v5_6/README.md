@@ -2,7 +2,7 @@
 
 Everything specific to the `v5_6_ru` export track lives here. It reuses
 the proven v5 block implementations and shared helpers in
-`scripts/_common.py` (logging, gates, single-file layout), but never
+`scripts/strategies/_common.py` (logging, gates, single-file layout), but never
 imports the v5 exporters in `scripts/`.
 
 ## Contents

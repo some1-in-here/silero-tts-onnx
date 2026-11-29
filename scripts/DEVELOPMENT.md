@@ -35,7 +35,7 @@ on current stacks).
 `istft_model.py::RealISTFT` re-implements `torch.fft.irfft` + overlap-add
 + window-normalization with real tensors only (see §2). It is first
 proven against the genuine `wrapped_jit_v.istft` on a generated real
-spectrum (`models/onnx/fixtures/spec_ref.pt` via `make_fixtures.py`) and
+spectrum (`models/onnx/fixtures/spec_ref.pt` via `strategies/v5/make_fixtures.py`) and
 a synthetic T=9 case (`atol=1e-4`, else a non-zero `SystemExit` aborts
 before export), then dynamo-exported with dynamic T.
 
@@ -44,7 +44,7 @@ before export), then dynamo-exported with dynamic T.
 TorchScript module, which dynamo refuses — so the classic path is used
 (the natural fit for scripted graphs), with `dynamic_axes` B(1..32)/T(1..512).
 Reference: 7 real homograph windows (generated fixture
-`models/onnx/fixtures/stress_ref.pt` via `make_fixtures.py`). Gates:
+`models/onnx/fixtures/stress_ref.pt` via `strategies/v5/make_fixtures.py`). Gates:
 `max_abs <= 1e-4` *and* variant agreement — sigmoid-round must select the
 same homograph variant in torch and ORT (logit closeness alone could hide
 a `.5`-boundary flip), plus a B=3/T=13 second-shape probe through the
@@ -91,7 +91,7 @@ of them breaks export or inference (each was a measured failure, not a guess):
   probes for its custom-op symbolics (`nms`, `roi_align`, `roi_pool`,
   `deform_conv2d` — detection/segmentation ops) and warns when missing.
   None can occur in our graphs, so it stays out of the build env and the
-  four warnings are silenced in `_common.py` (source logger to ERROR).
+  four warnings are silenced in `strategies/_common.py` (source logger to ERROR).
 - **LayerNorm spelled with primitives** (`scripts/strategies/v5/layernorm.py`).
   Current torch rewrites `aten::layer_norm` to `onnx::LayerNormalization`
   mid-export, dropping the output rank; the following `transpose(1,2)`
@@ -118,7 +118,7 @@ of them breaks export or inference (each was a measured failure, not a guess):
 ## 3. Maintaining the exporters (upstream updates)
 
 1. **Upstream moved (snakers4/silero-models, silero-stress).**
-   Re-run `export_all.py`; the first failing gate names the drift:
+   Re-run `export.py`; the first failing gate names the drift:
    transplant assert (weight rename) → update `build_acoustic.py` +
    the mirror module; ISTFT param assert (n_fft/hop/win) → re-base
    `istft_model.py`; new input arity → extend `input_names` +
@@ -159,7 +159,7 @@ of them breaks export or inference (each was a measured failure, not a guess):
    upstream model behavior would be dishonest.
    Boundary `.5` cases (duration rounding, `мел/мёл` variants) are
    pinned as accepted multi-variants in tests, not hidden in exporters.
-   End-to-end (`check_parity.py`, the `tests/`-forbidden twin) has one
+   End-to-end (`strategies/v5/check_parity.py`, the `tests/`-forbidden twin) has one
    extra axis: torch-vs-ONNX noise is platform-dependent even on the
    identical package stack (long-text mag 3.8e-3 on Windows vs 5.9e-3
    on GitHub ubuntu-latest). Its waveform bar stays tight (5e-4;
@@ -187,7 +187,7 @@ of them breaks export or inference (each was a measured failure, not a guess):
    pattern: argparse `--out-dir` → `begin()` header → reference inputs
    (real, not random, wherever content matters) → pre-gate → export →
    `checker` → L1 ORT-vs-torch gate → second-shape probe → L2
-   `stochastic_probe` (`_common.py`, seed 42) → `finish()` RESULT tail
+   `stochastic_probe` (`strategies/_common.py`, seed 42) → `finish()` RESULT tail
    (unified `# header` → result lines (`L0`/`L1`/`L2` gates and the
    version's e2e gate as applicable) → `RESULT PASS/FAIL` format) →
    non-zero exit on failure.
@@ -197,5 +197,5 @@ of them breaks export or inference (each was a measured failure, not a guess):
    acoustic input names are generated from `ModelSpec.acoustic_inputs`;
    other I/O rows are manual) (+ a `_robustness` block there: torch-free
    numpy multi-shape runs), in the `scripts/README.md` table, and in the
-   root `DEVELOPMENT.md` map; add a step to `export_all.py` only when
+   root `DEVELOPMENT.md` map; add a step to `export.py` only when
    adding a whole new version track.
