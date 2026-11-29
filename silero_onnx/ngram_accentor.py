@@ -62,19 +62,18 @@ class OnnxNgram:
 
     def _session(self):
         if self._sess is None:
-            from . import env as _env
+            from .errors import ModelNotFoundError, ModelLoadError
+            from .model_paths import resolve_model_dir
             from .ort import create_session
 
-            if self._models_dir:
-                path = os.path.join(self._models_dir, "ngram_core.onnx")
-            else:
-                envd = _env.models_dir()
-                path = os.path.join(envd, "ngram_core.onnx") if envd else None
+            directory = resolve_model_dir(model_dir=self._models_dir)
+            path = os.path.join(directory, "ngram_core.onnx") if directory else None
             if not path or not os.path.isfile(path):
-                raise SystemExit(
-                    "silero-onnx: error: missing model file " + str(path) +
-                    " (pass models_dir explicitly or set SILERO_ONNX_MODELS)")
-            self._sess = create_session(path)
+                raise ModelNotFoundError("missing model file ngram_core.onnx: " + str(directory))
+            try:
+                self._sess = create_session(path)
+            except Exception as e:
+                raise ModelLoadError(f"cannot load {path}: {e}") from e
         return self._sess
 
     # -- rules, ported 1:1 --

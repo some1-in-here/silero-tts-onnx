@@ -198,7 +198,7 @@ silero-onnx --examples
 
 </details>
 
-Set `SILERO_ONNX_MODELS` to the extracted checkpoint directory to omit `--models-dir`.
+Set `SILERO_ONNX_MODELS` to a checkpoint directory or a root containing checkpoint subdirectories to omit `--models-dir`. Both the CLI and Python API also look in the user model directory (`%LOCALAPPDATA%/silero-onnx/models` on Windows, `~/.local/share/silero-onnx/models` on Linux, `~/Library/Application Support/silero-onnx/models` on macOS), then in local `models/onnx/`. An explicit path or environment override never silently falls back.
 
 <a id="models"></a>
 

@@ -7,9 +7,8 @@ and scripts use the `*_VAR` name constants, never literals.
 import os
 import sys
 
-assert "torch" not in sys.modules, "torch must never be imported here"
 
-#: Model directory override (checked for the version's acoustic file).
+#: Model directory or root containing per-checkpoint directories.
 MODELS_DIR_VAR = "SILERO_ONNX_MODELS"
 #: Tokenizer cache root override (default `~/.cache/silero_onnx`).
 CACHE_VAR = "SILERO_ONNX_CACHE"

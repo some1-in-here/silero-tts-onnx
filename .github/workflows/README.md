@@ -1,35 +1,32 @@
 # GitHub Actions workflows
 
-Three pipelines, split by cost. Architecture rationale: `DEVELOPMENT.md` §5.
-
-| Workflow | Trigger | What it runs |
+| Workflow | Trigger | Purpose |
 |---|---|---|
-| [`ci.yml`](ci.yml) | every push (any branch) + pull requests (+ manual) | torch-free, model-free: install runtime + dev extras, torch-free import and light CLI smoke checks, `pytest` — model-dependent tests skip and are reported in one summary line (per-test reasons available with `-rs`; see [`../../tests/conftest.py`](../../tests/conftest.py)) |
-| [`e2e.yml`](e2e.yml) | every push to `master` (any merge included) + manual (`workflow_dispatch`, any branch) | full pipeline: build env (CPU torch) → `export.py` (both model sets) → `check_models.py` (all 9 artifacts) → `strategies/v5/check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run → gate-log summary + upload |
-| [`export_and_release.yml`](export_and_release.yml) | `v*` tags (or manual with a `version` input) | the same export/validate/test chain, then packages each Russian checkpoint, verifies the ten multilingual ZIPs by SHA-256 and publishes the GitHub Release; any gate failure stops the chain before publishing |
+| [`ci.yml`](ci.yml) | Every branch push, pull request, or manual run | Fast runtime tests and CLI smoke checks without PyTorch or ONNX model files. |
+| [`e2e.yml`](e2e.yml) | Manual run or call from release | Fresh export and verification of all 12 checkpoints, full Russian model-dependent tests, and ZIP packaging. Never publishes a release. |
+| [`release.yml`](release.yml) | Push of a `v*` tag or manual run with a version | Calls E2E, downloads its verified ZIPs, checks all 12 archives and publishes the release only after every job succeeds. |
 
-## Running the full E2E
+Ordinary branch pushes (including merges to master) do **not** export models.
 
-Automatic: every push to `master` (the default branch) runs the full
-pipeline — merges included.
+## Full E2E
 
-Manual on any branch (no tag or merge needed): **Actions → Full E2E
-(export + validate + test) → Run workflow**, then pick the branch in the
-**Use workflow from** dropdown. The run is read-only: it builds and
-validates, it never publishes anything.
+Open **Actions → Full E2E (export + validate + test) → Run workflow** and
+select the branch. Manual dispatch is available once the workflow is on
+the default branch.
 
-## Notes
+All 12 checkpoints run in the same independent export matrix (at most
+four parallel jobs). Each job downloads and exports only its own checkpoint,
+runs the applicable integrity, parity and runtime checks, and packages
+one ZIP. Russian jobs run their selected model-dependent pytest tests
+with `--require-models`; fixed-voice jobs compare waveform fixtures in
+both memory modes. Shared Russian stress graphs are built separately in
+each Russian job, not transferred between jobs. All jobs use the current
+source, not previous release ZIPs. Export logs are retained as artifacts.
 
-- **Models are data, not code.** `models/` is git-ignored; the required
-  artifacts are listed in `silero_onnx.versions.MODEL_SETS` (5 `v5_ru` +
-  6 `v5_6_ru` entries; 9 unique files, with stress/ngram shared), and
-  `scripts/package_models.py` derives the release ZIP from that list — a
-  release cannot silently omit a model set.
-- **Test split:** 92/131 tests run without models everywhere; the other 39
-  need a built `models/onnx/` (or `SILERO_ONNX_MODELS`) and carry the
-  `requires_models` / `requires_v56` markers. `e2e.yml` and the release
-  always have the models and pass `--require-models`, so a missing set
-  fails the job there instead of silently skipping.
-- **Failures are explicit:** every step fails the job on error; `e2e.yml`
-  and the release summarize the per-step gate logs (`*_result.txt`),
-  annotate failing gates, and attach the logs as artifacts.
+## Releases
+
+A release invokes the same E2E jobs with `upload_bundles: true`, so all
+12 ZIP files are generated and validated from the selected revision.
+The publish job checks the exact archive inventory and ZIP integrity before
+uploading. It never uses the historical contributor ZIPs or Google Drive.
+Only the publish job has write permission.

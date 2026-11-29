@@ -10,7 +10,7 @@ if ROOT not in sys.path:
 
 assert "torch" not in sys.modules, "test process imported torch before package!"
 
-from silero_onnx import env  # noqa: E402
+from silero_onnx import env, ModelLoadError, ModelNotFoundError  # noqa: E402
 
 from silero_onnx.strategies import _STRATEGIES, create_strategy  # noqa: E402
 from silero_onnx.strategies.v5 import Strategy_V5  # noqa: E402
@@ -83,7 +83,7 @@ def test_non_dense_speaker_ids_fail_loud():
     class Gapped(_Frontend):
         speakers = dict(_Frontend.speakers, zahar=9)
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(ModelLoadError):
         Strategy_V5_6("m", "d", {}, Gapped())
 
 
@@ -93,22 +93,12 @@ def test_empty_speaker_name_fails_loud():
     class Nameless(_Frontend):
         speakers = {**_Frontend.speakers, "": 5}
 
-    with pytest.raises(SystemExit):
+    with pytest.raises(ModelLoadError):
         Strategy_V5_6("m", "d", {}, Nameless())
 
 
-def test_library_requires_explicit_model_dir(monkeypatch):
-    """No <repo>/models/onnx autodiscovery in library code (CLI-only privilege).
-
-    With model_dir=None and no env var, the factory must fail loudly
-    demanding an explicit path instead of silently using the build output.
-    """
-    from silero_onnx.strategies import SileroTTS
-
-    monkeypatch.delenv(env.MODELS_DIR_VAR, raising=False)
-    try:
-        SileroTTS(model_dir=None)
-    except SystemExit as e:
-        assert "explicitly" in str(e.code), str(e.code)
-    else:
-        raise AssertionError("bare SileroTTS() must fail without model_dir")
+def test_library_missing_models(monkeypatch, tmp_path):
+    from silero_onnx import SileroTTS
+    monkeypatch.setenv(env.MODELS_DIR_VAR, str(tmp_path))
+    with pytest.raises(ModelNotFoundError, match="acoustic_v5_6_ru.onnx"):
+        SileroTTS()

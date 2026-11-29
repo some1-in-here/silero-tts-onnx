@@ -1,6 +1,7 @@
 """Russian text frontend (``TextFrontend_Ru``), language injected via DI."""
 import numpy as np
 
+from ..errors import ModelLoadError
 from ..common.ssml_lowering import SsmlLoweringService
 from ..languages.base import add_sos_eos, tokenize
 from ..languages.ru import Language_Ru
@@ -116,9 +117,9 @@ class TextFrontend_Ru(TextFrontend):
                 language = Language_Ru(models_dir=models_dir,
                                        data_dir=data_dir)
             except (OSError, ValueError, KeyError) as e:
-                raise SystemExit(
+                raise ModelLoadError(
                     f"silero-onnx: error: cannot load frontend data from "
-                    f"'{data_dir or DATA_DIR}': {e}")
+                    f"'{data_dir or DATA_DIR}': {e}") from e
         super().__init__(language, data_dir=data_dir,
                          supports_pitch=supports_pitch)
 

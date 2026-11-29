@@ -7,6 +7,7 @@ are injected, so a strategy never constructs them itself.
 from abc import ABC, abstractmethod
 
 import numpy as np
+from ..errors import SynthesisError
 
 from ..frontend import normalize
 from .common.feeds import FeedBuilder
@@ -53,9 +54,9 @@ class AbstractTTSStrategy(ABC):
     def _validate_request(self, text, speaker, sample_rate, ssml):
         """Shared validation for strategies with optional frontend arguments."""
         if not text or not text.strip():
-            raise SystemExit("silero-onnx: error: empty text: nothing to synthesize")
+            raise SynthesisError("silero-onnx: error: empty text: nothing to synthesize")
         if sample_rate != SAMPLE_RATE:
-            raise SystemExit(
+            raise SynthesisError(
                 f"silero-onnx: error: only sample_rate={SAMPLE_RATE} "
                 f"is supported (got {sample_rate})")
         if ssml and not self._version.supports_ssml:
@@ -91,16 +92,16 @@ class AbstractTTSStrategy(ABC):
         try:
             os.makedirs(outdir or ".", exist_ok=True)
         except Exception as e:
-            raise SystemExit(f"silero-onnx: error: cannot create '{outdir}': {e}")
+            raise SynthesisError(f"silero-onnx: error: cannot create '{outdir}': {e}")
         try:
             import soundfile as sf
         except ImportError:
-            raise SystemExit("silero-onnx: error: soundfile is required "
+            raise SynthesisError("silero-onnx: error: soundfile is required "
                              "(pip install soundfile)")
         try:
             sf.write(path, audio, sample_rate)
         except Exception as e:
-            raise SystemExit(f"silero-onnx: error: cannot write '{path}': {e}")
+            raise SynthesisError(f"silero-onnx: error: cannot write '{path}': {e}")
         return path
 
     def _vocode(self, mel):

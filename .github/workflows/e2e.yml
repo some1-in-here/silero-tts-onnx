@@ -1,11 +1,13 @@
 name: Full E2E (export + validate + test)
 
 on:
-  # Full pipeline on every merge/push to the default branch.
-  push:
-    branches:
-      - master
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      upload_bundles:
+        description: Upload verified ZIP bundles for the release caller
+        type: boolean
+        default: false
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -15,86 +17,97 @@ permissions:
   contents: read
 
 jobs:
-  e2e:
+  export:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        checkpoint:
+          - v5_ru
+          - v5_6_ru
+          - v5_turkic
+          - v5_caucasian
+          - v5_cis_base_nostress
+          - v5_cis_ext
+          - v4_indic
+          - v4_cyrillic
+          - v3_en
+          - v3_de
+          - v3_es
+          - v3_fr
+    env:
+      CHECKPOINT: ${{ matrix.checkpoint }}
+      PYTHONUTF8: '1'
     steps:
-      - name: Check out the selected branch
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
           cache: pip
-
-      - name: Cache torch.hub sources (snakers4 repo + checkpoints)
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/torch/hub
-          key: torch-hub-snakers4-v1
-          restore-keys: |
-            torch-hub-snakers4-
-
-      - name: Install build env (CPU torch + export stack) and dev deps
+      - name: Install build dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r scripts/requirements-export.txt
+      - name: Verify actual PyTorch coexistence
+        run: python -c "import torch; import silero_onnx; print(torch.__version__)"
+      - name: Download original checkpoint and export with parity gates
+        run: python scripts/export.py --"$CHECKPOINT"
+      - name: Validate Russian model integrity and synthesis
+        if: matrix.checkpoint == 'v5_ru' || matrix.checkpoint == 'v5_6_ru'
+        run: python scripts/check_models.py --version "$CHECKPOINT" --models "models/onnx/$CHECKPOINT"
+
+      - name: Check v5_ru end-to-end parity
+        if: matrix.checkpoint == 'v5_ru'
+        run: python scripts/strategies/v5/check_parity.py --models "models/onnx/$CHECKPOINT"
+
+      - name: Run runtime tests against the selected Russian checkpoint
+        if: matrix.checkpoint == 'v5_ru' || matrix.checkpoint == 'v5_6_ru'
+        run: |
           python -m pip install -e ".[dev]"
+          export SILERO_ONNX_MODELS="$PWD/models/onnx/$CHECKPOINT"
+          if [ "$CHECKPOINT" = "v5_ru" ]; then
+            marker="requires_models"
+          else
+            marker="requires_v56"
+          fi
+          python -m pytest tests/ -v --require-models -m "$marker or (not requires_models and not requires_v56)"
 
-      - name: Export fixtures + both model sets (v5_ru x5 + v5_6_ru x4)
-        run: python scripts/export.py --v5_ru --v5_6_ru --flat-russian --out-dir models/onnx
-
-      - name: Validate all models (loads, I/O, robustness, smoke per version)
-        run: python scripts/check_models.py --models models/onnx
-
-      - name: Torch-vs-ONNX end-to-end parity (v5; v5_6 gates run in its export step)
-        run: python scripts/strategies/v5/check_parity.py --models models/onnx
-
-      - name: Full test suite against the freshly built models (no skips)
-        run: python -m pytest tests/ -v --require-models
-
-      - name: Release packaging dry-run (every MODEL_SETS artifact present)
+      - name: Recheck fixed-voice export through runtime (both memory modes)
+        if: matrix.checkpoint != 'v5_ru' && matrix.checkpoint != 'v5_6_ru'
         run: |
-          python scripts/package_models.py --models models/onnx --zip models/silero_onnx_models.zip
-          ls -lh models/silero_onnx_models.zip
-
-      - name: Summarize export gate logs
-        if: always()
+          dir="models/onnx/$CHECKPOINT"
+          python scripts/strategies/multilingual/check.py --model-dir "$dir" --fixtures-dir "$dir"
+          python scripts/strategies/multilingual/check.py --model-dir "$dir" --fixtures-dir "$dir" --lower-memory
+      - name: Package verified checkpoint
         run: |
-          python - <<'PY'
-          import glob, os, sys
+          mkdir -p dist
+          dir="models/onnx/$CHECKPOINT"
+          archive="dist/silero-$CHECKPOINT-onnx-48000.zip"
+          case "$CHECKPOINT" in
+            v5_ru|v5_6_ru)
+              python scripts/package_models.py --version "$CHECKPOINT" --models "$dir" --zip "$archive"
+              ;;
+            *)
+              python scripts/strategies/multilingual/package.py --model-dir "$dir" --output "$archive"
+              ;;
+          esac
 
-          paths = sorted(glob.glob("models/onnx/*_result.txt"))
-          lines = ["## E2E export gates", ""]
-          bad = []
-          for p in paths:
-              with open(p, encoding="utf-8", errors="replace") as f:
-                  results = [ln.strip() for ln in f
-                             if ln.startswith("RESULT")]
-              ok = bool(results) and all("PASS" in ln for ln in results)
-              lines.append("- `%s`: %s" % (os.path.basename(p),
-                                           "PASS" if ok else "FAIL"))
-              if not ok:
-                  bad.append(p)
-                  for ln in (results or ["(no RESULT line: step died early)"]):
-                      print("::error file=%s::%s" % (p, ln))
-          if not paths:
-              lines.append("- no *_result.txt logs found "
-                           "(did the export step run?)")
-          text = "\n".join(lines)
-          print(text)
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              with open(summary, "a", encoding="utf-8") as f:
-                  f.write(text + "\n")
-          sys.exit(1 if bad else 0)
-          PY
+      - name: Upload checkpoint bundle for release
+        if: inputs.upload_bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-bundle-${{ matrix.checkpoint }}
+          path: dist/*.zip
+          if-no-files-found: error
 
-      - name: Upload export gate logs (also on failure)
+      - name: Upload verification logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-result-logs
-          path: models/onnx/*_result.txt
+          name: export-verification-${{ matrix.checkpoint }}
+          path: |
+            models/onnx/${{ matrix.checkpoint }}/*_result.txt
+            models/onnx/${{ matrix.checkpoint }}/export-parity.json
           if-no-files-found: warn

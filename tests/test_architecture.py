@@ -212,9 +212,9 @@ def test_strategy_base_validates_requests_and_subclasses_contract():
                        version=Version_NoStress())
     assert st.synthesize("раз", speaker="xenia") == ("ok", None)
 
-    with pytest.raises(SystemExit, match="empty text"):
+    with pytest.raises(ValueError, match="empty text"):
         st.synthesize("   ")
-    with pytest.raises(SystemExit, match="sample_rate"):
+    with pytest.raises(ValueError, match="sample_rate"):
         st.synthesize("раз", sample_rate=8000)
     with pytest.raises(ValueError, match="unknown speaker"):
         st.synthesize("раз", speaker="unknown")

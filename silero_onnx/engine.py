@@ -18,6 +18,8 @@ import sys
 import numpy as np  # noqa: F401 (console-side array handling)
 
 from . import env
+from .errors import SileroError, ModelNotFoundError, ModelLoadError
+from .model_paths import resolve_model_dir
 from .frontend import FrontendRegistry, TextFrontend, load_speaker_map
 from .languages import LanguageRegistry
 from .models import ModelRegistry
@@ -27,7 +29,6 @@ from .ort import create_session
 from .strategies import StrategyFactory
 from .versions import DEFAULT_VERSION, MODEL_SETS, VERSIONS
 
-assert "torch" not in sys.modules, "torch must never be imported here"
 
 
 # ---------------------------------------------------------------------
@@ -61,17 +62,23 @@ class EngineFactory:
     @classmethod
     def create_engine(cls, language_id="ru", version_id=DEFAULT_VERSION,
                       model_dir=None, data_dir=None, lower_memory=False):
-        # 1. Resolve declarative layers first: no sessions are touched
-        #    until the pair is proven compatible.
+        # Resolve the selected model path before constructing its frontend.
+        version = ModelRegistry.get(version_id)
+        model_dir = resolve_model_dir(version_id, model_dir,
+                                      model_files=version.model_files())
+        if language_id == "fixed" and model_dir is None:
+            raise ModelNotFoundError(f"No model bundle found for '{version_id}'; "
+                                     f"pass model_dir explicitly or set {env.MODELS_DIR_VAR}")
         try:
             language = LanguageRegistry.get(language_id,
                                             models_dir=model_dir,
                                             data_dir=data_dir)
+        except FileNotFoundError as e:
+            if language_id == "fixed":
+                raise ModelNotFoundError(f"Missing frontend data: {e}") from e
+            raise ModelLoadError(f"Cannot load frontend data: {e}") from e
         except (OSError, KeyError) as e:
-            raise SystemExit(
-                f"silero-onnx: error: cannot load frontend data for "
-                f"language '{language_id}': {e}")
-        version = ModelRegistry.get(version_id)
+            raise ModelLoadError(f"Cannot load frontend data for '{language_id}': {e}") from e
         allowed = getattr(version, "frontend_ids", ())
         if allowed and language_id not in allowed:
             raise ValueError(f"Version '{version_id}' requires frontend {sorted(allowed)}")
@@ -85,28 +92,13 @@ class EngineFactory:
         if version_id not in StrategyFactory.list():
             raise ValueError(f"no strategy for version {version_id}")
 
-        # 2. Resolve the model directory (library never auto-discovers
-        #    <repo>/models/onnx; the CLI does that separately).
-        if model_dir is None:
-            model_dir = _env_models_dir(version_id)
-        if model_dir is None:
-            raise SystemExit(
-                "silero-onnx: error: no model_dir given: pass "
-                "model_dir='path/to/models' explicitly (or set "
-                f"{env.MODELS_DIR_VAR}). The library never auto-discovers "
-                f"<repo>/models/onnx/ - only the silero-onnx CLI does that "
-                f"(version '{version_id}' needs: "
-                f"{', '.join(version.model_files().values())})")
-        if not os.path.isdir(model_dir):
-            raise SystemExit(
-                "silero-onnx: error: no ONNX models found for version "
-                f"'{version_id}' (expected "
-                f"{', '.join(version.model_files().values())} in model_dir). "
-                "Build them with python scripts/export_all.py (v5_ru) or "
-                "python scripts/strategies/v5_6/export.py (v5_6_ru) "
-                "(see scripts/README.md), pass model_dir=... explicitly, or "
-                f"set {env.MODELS_DIR_VAR}. ({env.MODELS_DIR_VAR}=%r, "
-                "model_dir=%r)" % (env.models_dir(), model_dir))
+        # 2. Require the resolved bundle before creating sessions.
+        if model_dir is None or not os.path.isdir(model_dir):
+            raise ModelNotFoundError(
+                f"No ONNX models found for '{version_id}' in {model_dir!r}; "
+                f"expected {', '.join(version.model_files().values())}. "
+                f"Pass model_dir explicitly or set {env.MODELS_DIR_VAR}. "
+                f"Export with python scripts/export.py --{version_id}.")
         data_dir = data_dir or _dev_data_dir()
 
         # 3. Inject the language and the version's pitch capability into
@@ -121,8 +113,8 @@ class EngineFactory:
         for key, fname in version.model_files().items():
             path = os.path.join(model_dir, fname)
             if not os.path.isfile(path):
-                raise SystemExit(
-                    f"silero-onnx: error: missing model file {path} "
+                raise ModelNotFoundError(
+                    f"missing model file {path} "
                     f"(version '{version_id}' needs: "
                     f"{', '.join(version.model_files().values())})")
             try:
@@ -132,11 +124,8 @@ class EngineFactory:
                                                    basic_optimization=basic)
                 else:
                     sessions[key] = create_session(path)
-            except SystemExit:
-                raise
             except Exception as e:
-                raise SystemExit(
-                    f"silero-onnx: error: cannot load {path}: {e}")
+                raise ModelLoadError(f"cannot load {path}: {e}") from e
 
         # 5. Inject frontend/sessions/version into the strategy.
         strategy = StrategyFactory.create(
@@ -154,7 +143,6 @@ class SileroTTS:
             from .multilingual import register_multilingual
             register_multilingual()
             language = language or "fixed"
-            model_dir = model_dir or env.models_dir() or None
         else:
             language = language or "ru"
         self._engine = EngineFactory.create_engine(
@@ -196,28 +184,6 @@ class SileroTTS:
 # ---------------------------------------------------------------------
 # Paths / discovery
 # ---------------------------------------------------------------------
-
-def _env_models_dir(version=DEFAULT_VERSION):
-    """SILERO_ONNX_MODELS env var, validated by the version's acoustic file."""
-    acoustic = MODEL_SETS.get(version, {}).get("acoustic", "")
-    envdir = env.models_dir()
-    if envdir and acoustic and os.path.isfile(os.path.join(envdir, acoustic)):
-        return envdir
-    return None
-
-
-def _cli_models_dir(version=DEFAULT_VERSION):
-    """Model directory autoresolve — CLI ONLY (env var, then <repo>/models/onnx)."""
-    found = _env_models_dir(version)
-    if found is not None:
-        return found
-    acoustic = MODEL_SETS.get(version, {}).get("acoustic", "")
-    here = os.path.dirname(os.path.abspath(__file__))
-    repo_onnx = os.path.normpath(os.path.join(here, "..", "models", "onnx"))
-    if acoustic and os.path.isfile(os.path.join(repo_onnx, acoustic)):
-        return repo_onnx
-    return None
-
 
 def _dev_data_dir():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
@@ -428,7 +394,7 @@ def main(argv=None):
         print(" ".join(sorted((*VERSIONS, *CHECKPOINTS))))
         return
     fixed = a.model_version in CHECKPOINTS
-    model_dir = a.models_dir or (env.models_dir() if fixed else _cli_models_dir(a.model_version))
+    model_dir = resolve_model_dir(a.model_version, a.models_dir)
     try:
         if fixed:
             language = Language_Fixed(models_dir=model_dir or None)
@@ -455,14 +421,12 @@ def main(argv=None):
         tts = SileroTTS(model_dir=model_dir, version=a.model_version)
         kwargs = {"lang": voices[speaker]} if fixed else {}
         tts.synthesize_to_file(a.text, a.output, speaker, ssml=a.ssml, **kwargs)
-    except (ValueError, OSError, KeyError) as e:
-        raise SystemExit(f"silero-onnx: error: {e}")
+    except (SileroError, ValueError, OSError, KeyError) as e:
+        raise SystemExit(f"silero-onnx: error: {e}") from e
     import soundfile as sf
     info = sf.info(a.output)
     print(_paint("32", f"saved {a.output}: {info.duration:.2f}s, {speaker}"))
-    assert "torch" not in sys.modules, "torch leaked into torch-free runtime!"
 
 
 if __name__ == "__main__":
     main()
-    assert "torch" not in sys.modules, "torch leaked!"

@@ -8,4 +8,7 @@ Public API is intentionally small::
 """
 from .engine import EngineFactory, SileroTTS, main
 
-__all__ = ["SileroTTS", "EngineFactory", "main"]
+from .errors import SileroError, ModelNotFoundError, ModelLoadError, SynthesisError
+
+__all__ = ["SileroTTS", "EngineFactory", "main", "SileroError",
+           "ModelNotFoundError", "ModelLoadError", "SynthesisError"]

@@ -1,0 +1,72 @@
+name: Export ONNX and release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create or update (e.g. v0.7.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/e2e.yml
+    with:
+      upload_bundles: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@v4
+
+      - name: Download verified model bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: model-bundle-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify all 12 archives are present
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          inventory = Path("scripts/strategies/multilingual/multilingual-checkpoints.json")
+          checkpoints = ["v5_ru", "v5_6_ru", *json.loads(inventory.read_text(encoding="utf-8"))]
+          expected = {f"silero-{name}-onnx-48000.zip" for name in checkpoints}
+          actual = {p.name for p in Path("dist").glob("*.zip")}
+          if actual != expected:
+              raise SystemExit(f"Missing: {sorted(expected - actual)}; unexpected: {sorted(actual - expected)}")
+          for path in sorted(Path("dist").glob("*.zip")):
+              with ZipFile(path) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit(f"{path}: corrupt entry {bad}")
+              print(f"Verified {path.name}")
+          PY
+
+      - name: Publish checkpoint ZIPs
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ contains(inputs.version || github.ref_name, '-') }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: dist/*.zip

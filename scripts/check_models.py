@@ -7,15 +7,15 @@ Verifies, without torch:
      the v5_ru set and the v5_6_ru set), or this script fails up front,
   2. multi-shape ORT robustness: seeded numpy inputs of varying T/B/W
      run clean (finite outputs, no hangs) — crash-guard, no torch ref,
-  3. a short end-to-end synthesis works through SileroTTS for BOTH
-     versions (v5_ru and the default v5_6_ru).
+  3. a short end-to-end synthesis works through SileroTTS for every
+     selected version (both Russian versions by default).
 
 Deployment utility: run once after scripts/export.py --v5_ru --v5_6_ru --flat-russian (or whenever
 models/onnx/ is refreshed). NOT part of the runtime; never called by
 tests.
 
 Usage:
-  python scripts/check_models.py [--models models/onnx]
+  python scripts/check_models.py [--models models/onnx] [--version v5_ru|v5_6_ru]
 """
 import argparse
 import json
@@ -82,24 +82,25 @@ def _robustness(sessions, failures):
             return
         print("robust " + tag + " " + shapes, flush=True)
 
-    # -- v5_ru sessions -------------------------------------------------
-    for T in (12, 45, 130):
-        run(sessions["acoustic_v5_ru.onnx"],
-            {"sequence": rng.randint(0, 47, (1, T)).astype(np.int64),
-             "speaker_ids": np.array([3], dtype=np.int64),
-             "durs_rate": np.ones((1, T), dtype=np.float32),
-             "pitch_coefs": np.ones((1, T), dtype=np.float32)},
-            "acoustic T=%d" % T)
-    for T in (24, 200, 511):
-        run(sessions["vocoder_v5_ru.onnx"],
-            {"mel": (rng.randn(1, 192, T) * 0.5).astype(np.float32)},
-            "vocoder T=%d" % T)
-    for T in (16, 90, 300):
-        run(sessions["istft_48k.onnx"],
-            {"mag": (np.abs(rng.randn(1, 1201, T)) * 0.5).astype(np.float32),
-             "x": (rng.randn(1, 1201, T) * 0.5).astype(np.float32),
-             "y": (rng.randn(1, 1201, T) * 0.5).astype(np.float32)},
-            "istft T=%d" % T)
+    if "acoustic_v5_ru.onnx" in sessions:
+        # -- v5_ru sessions -------------------------------------------------
+        for T in (12, 45, 130):
+            run(sessions["acoustic_v5_ru.onnx"],
+                {"sequence": rng.randint(0, 47, (1, T)).astype(np.int64),
+                 "speaker_ids": np.array([3], dtype=np.int64),
+                 "durs_rate": np.ones((1, T), dtype=np.float32),
+                 "pitch_coefs": np.ones((1, T), dtype=np.float32)},
+                "acoustic T=%d" % T)
+        for T in (24, 200, 511):
+            run(sessions["vocoder_v5_ru.onnx"],
+                {"mel": (rng.randn(1, 192, T) * 0.5).astype(np.float32)},
+                "vocoder T=%d" % T)
+        for T in (16, 90, 300):
+            run(sessions["istft_48k.onnx"],
+                {"mag": (np.abs(rng.randn(1, 1201, T)) * 0.5).astype(np.float32),
+                 "x": (rng.randn(1, 1201, T) * 0.5).astype(np.float32),
+                 "y": (rng.randn(1, 1201, T) * 0.5).astype(np.float32)},
+                "istft T=%d" % T)
 
     # -- shared frontend sessions ---------------------------------------
     with open(os.path.join(ROOT, "silero_onnx", "data", "tokenizer.json"),
@@ -127,40 +128,41 @@ def _robustness(sessions, failures):
         run(sessions["ngram_core.onnx"], {"ind": ind, "offsets": offs},
             "ngram W=%d" % W)
 
-    # -- v5_6_ru sessions -------------------------------------------------
-    # Feeds mirror the engine operating point: type_ids < 12 for the dur
-    # predictor, base ids (ti % 6) for pitch, gt_durs linear, gt_pitch raw,
-    # per-token pitch_coefs, focus_mask in {0, 3} (see
-    # scripts/strategies/v5_6/export.py).
-    for T in (12, 45, 130):
-        seq = rng.randint(0, 47, (1, T)).astype(np.int64)
-        spk = np.array([3], dtype=np.int64)
-        ti = rng.randint(0, 12, (1, T)).astype(np.int64)
-        fm = rng.choice([0, 3], size=(1, T)).astype(np.int64)
-        mask = seq == 0
-        run(sessions["dur_predictor_v5_6_ru.onnx"],
-            {"text": seq, "speaker_ids": spk, "mask": mask,
-             "type_ids": ti, "focus_mask": fm},
-            "dur56 T=%d" % T)
-        run(sessions["pitch_predictor_v5_6_ru.onnx"],
-            {"text": seq, "speaker_ids": spk, "mask": mask,
-             "type_ids": ti % 6, "focus_mask": fm},
-            "pitch56 T=%d" % T)
-        run(sessions["acoustic_v5_6_ru.onnx"],
-            {"sequence": seq, "speaker_ids": spk,
-             "durs_rate": np.ones((1, T), dtype=np.float32),
-             "gt_durs": rng.uniform(0.5, 4.0, (1, T)).astype(np.float32),
-             # rank 3, like the pitch predictor's own output (1, 1, T);
-             # non-unit coefficients exercise update_pitch_coef
-             "gt_pitch": rng.rand(1, 1, T).astype(np.float32),
-             "pitch_coefs": rng.uniform(0.75, 1.25, (1, T)).astype(
-                 np.float32),
-             "type_ids": ti, "focus_mask": fm},
-            "acoustic56 T=%d" % T)
-    for T in (24, 200, 400):
-        run(sessions["vocoder_v5_6_ru.onnx"],
-            {"mel": (rng.randn(1, 192, T) * 0.5).astype(np.float32)},
-            "vocoder56 T=%d" % T)
+    if "acoustic_v5_6_ru.onnx" in sessions:
+        # -- v5_6_ru sessions -------------------------------------------------
+        # Feeds mirror the engine operating point: type_ids < 12 for the dur
+        # predictor, base ids (ti % 6) for pitch, gt_durs linear, gt_pitch raw,
+        # per-token pitch_coefs, focus_mask in {0, 3} (see
+        # scripts/strategies/v5_6/export.py).
+        for T in (12, 45, 130):
+            seq = rng.randint(0, 47, (1, T)).astype(np.int64)
+            spk = np.array([3], dtype=np.int64)
+            ti = rng.randint(0, 12, (1, T)).astype(np.int64)
+            fm = rng.choice([0, 3], size=(1, T)).astype(np.int64)
+            mask = seq == 0
+            run(sessions["dur_predictor_v5_6_ru.onnx"],
+                {"text": seq, "speaker_ids": spk, "mask": mask,
+                 "type_ids": ti, "focus_mask": fm},
+                "dur56 T=%d" % T)
+            run(sessions["pitch_predictor_v5_6_ru.onnx"],
+                {"text": seq, "speaker_ids": spk, "mask": mask,
+                 "type_ids": ti % 6, "focus_mask": fm},
+                "pitch56 T=%d" % T)
+            run(sessions["acoustic_v5_6_ru.onnx"],
+                {"sequence": seq, "speaker_ids": spk,
+                 "durs_rate": np.ones((1, T), dtype=np.float32),
+                 "gt_durs": rng.uniform(0.5, 4.0, (1, T)).astype(np.float32),
+                 # rank 3, like the pitch predictor's own output (1, 1, T);
+                 # non-unit coefficients exercise update_pitch_coef
+                 "gt_pitch": rng.rand(1, 1, T).astype(np.float32),
+                 "pitch_coefs": rng.uniform(0.75, 1.25, (1, T)).astype(
+                     np.float32),
+                 "type_ids": ti, "focus_mask": fm},
+                "acoustic56 T=%d" % T)
+        for T in (24, 200, 400):
+            run(sessions["vocoder_v5_6_ru.onnx"],
+                {"mel": (rng.randn(1, 192, T) * 0.5).astype(np.float32)},
+                "vocoder56 T=%d" % T)
 
     print("robustness: %d runs (seed %d), %d bad"
           % (total, ROBUST_SEED, bad), flush=True)
@@ -169,6 +171,8 @@ def _robustness(sessions, failures):
 def main():
     ap = argparse.ArgumentParser(description="check built ONNX model dir")
     ap.add_argument("--models", default=os.path.join(ROOT, "models", "onnx"))
+    ap.add_argument("--version", choices=sorted(MODEL_SPECS),
+                    help="validate only the selected Russian checkpoint")
     a = ap.parse_args()
 
     failures = []
@@ -177,7 +181,8 @@ def main():
     # build must contain. A newly added set/artifact must never slip past
     # this check silently.
     from silero_onnx.versions import MODEL_SETS  # torch-free
-    want = {f for files in MODEL_SETS.values() for f in files.values()}
+    versions = (a.version,) if a.version else tuple(MODEL_SETS)
+    want = {f for version in versions for f in MODEL_SETS[version].values()}
     uncovered = sorted(want - set(EXPECTED))
     if uncovered:
         print("check_models FAILED: no I/O spec for " + ", ".join(uncovered)
@@ -193,8 +198,8 @@ def main():
     so.log_severity_level = 3  # ERROR only (see silero_onnx/engine.py)
 
     sessions = {}
-    for name, spec in EXPECTED.items():
-        want_in, want_out = spec
+    for name in sorted(want):
+        want_in, want_out = EXPECTED[name]
         base = os.path.join(a.models, name)
         if not os.path.isfile(base):
             failures.append("missing " + base)
@@ -223,6 +228,8 @@ def main():
         import numpy as np
         for version, text in (("v5_ru", "Привет."),
                               ("v5_6_ru", "Привет! Меня зовут **Ксения**.")):
+            if version not in versions:
+                continue
             tts = SileroTTS(model_dir=a.models, version=version)
             audio, _dur = tts.synthesize(text, speaker="xenia")
             assert audio.dtype == np.float32 and np.all(np.isfinite(audio))
@@ -235,8 +242,8 @@ def main():
         for f in failures:
             print("  - " + f, flush=True)
         raise SystemExit(1)
-    print("check_models: all %d models + smoke tests (v5_ru + v5_6_ru) "
-          "passed" % len(EXPECTED), flush=True)
+    print("check_models: all %d models + smoke tests (%s) passed"
+          % (len(want), ", ".join(versions)), flush=True)
 
 
 if __name__ == "__main__":
