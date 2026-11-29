@@ -106,7 +106,7 @@ route.
 ## 3. Files in `silero_onnx/`
 
 - `__init__.py` — public facade only: `SileroTTS`, `EngineFactory`, `main`.
-- `engine.py` — orchestrator + CLI. `EngineFactory.create_engine(
+- `engine.py` — runtime orchestrator. `EngineFactory.create_engine(
   language_id, version_id, model_dir)` resolves both registries, rejects
   incompatible language/version capability pairs and versions without a
   registered strategy *before* touching model files, opens the version
@@ -114,14 +114,18 @@ route.
   strategy. The frontend itself is selected through `FrontendRegistry`
   (language id -> frontend factory, generic `TextFrontend` fallback), so a
   new language does not add an `if language_id == ...` branch here.
-  CLI (`--output/--speaker/--models-dir/
-  --model-version/--ssml/--examples/--speaker-list/--model-list`), console output, and
-  CLI-only model-dir autoresolve
-  (`SILERO_ONNX_MODELS`, then `<repo>/models/onnx/`) also live here.
-- `cli.py` — thin re-export of `engine.main` (console-script target).
+- `cli.py` — console-script entry point: argument parsing, help/examples,
+  terminal output, voice selection and CLI error handling. Calls the runtime
+  for synthesis. The old `engine.main`, `engine.examples_text` and
+  `engine.ColorHelpFormatter` imports remain lazy compatibility aliases.
+- `model_paths.py` — shared model directory resolution for both runtime
+  and CLI; no terminal dependencies.
+- `model_download.py` — explicit model installation from GitHub Releases;
+  validates archive size and SHA-256, extracts only required flat files,
+  and stages bundles before publishing them to the user model directory.
 - `env.py` — single source of truth for environment-variable names
-  (`MODELS_DIR_VAR`, `CACHE_VAR`, `NO_COLOR_VAR`) and the runtime accessors
-  `models_dir()`, `cache_dir()`, `colors_enabled()`. Runtime reads go
+  (`MODELS_DIR_VAR`, `MODELS_REPOSITORY_VAR`, `CACHE_VAR`, `NO_COLOR_VAR`) and the runtime accessors
+  `models_dir()`, `models_repository()`, `cache_dir()`, `colors_enabled()`. Runtime reads go
   through here; tests use the same name constants, so a rename touches one
   place.
 - `versions.py` — backward-compatible projection of the model layer:
@@ -201,8 +205,9 @@ route.
 silero/                          # repo root
 ├── silero_onnx/                 # torch-free runtime package (ships in the wheel)
 │   ├── __init__.py              # public facade: SileroTTS, EngineFactory, main
-│   ├── engine.py                # EngineFactory/orchestrator + CLI + console output
-│   ├── cli.py                   # console-script target (re-export of engine.main)
+│   ├── engine.py                # EngineFactory/orchestrator and public TTS API
+│   ├── cli.py                   # console entry point, arguments and output
+│   ├── model_paths.py           # shared model-directory resolution
 │   ├── env.py                   # env vars single source of truth
 │   ├── versions.py              # compat MODEL_SETS / VERSIONS / DEFAULT_VERSION
 │   ├── ort.py                   # shared ORT session policy: 2 intra, 1 inter, sequential
@@ -326,7 +331,7 @@ Three workflows, split by cost:
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | Every push, PR, manual | Runtime tests without models or torch |
+| `ci.yml` | Push to master, PR, manual | Linux and Windows wheel installation, smoke checks outside the checkout, runtime tests without models or torch |
 | `e2e.yml` | Manual or reusable call | Export and verify all 12 checkpoints; full Russian model-dependent tests; package bundles |
 | `release.yml` | `v*` tag or manual | Reuse E2E and publish all verified checkpoint ZIPs |
 

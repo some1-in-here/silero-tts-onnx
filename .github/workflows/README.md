@@ -2,7 +2,7 @@
 
 | Workflow | Trigger | Purpose |
 |---|---|---|
-| [`ci.yml`](ci.yml) | Every branch push, pull request, or manual run | Fast runtime tests and CLI smoke checks without PyTorch or ONNX model files. |
+| [`ci.yml`](ci.yml) | Push to master, pull request, or manual run | Build and install the wheel on Linux and Windows, check the installed package outside the checkout, and run runtime tests without PyTorch or ONNX model files. |
 | [`e2e.yml`](e2e.yml) | Manual run or call from release | Fresh export and verification of all 12 checkpoints, full Russian model-dependent tests, and ZIP packaging. Never publishes a release. |
 | [`release.yml`](release.yml) | Push of a `v*` tag or manual run with a version | Calls E2E, downloads its verified ZIPs, checks all 12 archives and publishes the release only after every job succeeds. |
 
@@ -21,7 +21,10 @@ one ZIP. Russian jobs run their selected model-dependent pytest tests
 with `--require-models`; fixed-voice jobs compare waveform fixtures in
 both memory modes. Shared Russian stress graphs are built separately in
 each Russian job, not transferred between jobs. All jobs use the current
-source, not previous release ZIPs. Export logs are retained as artifacts.
+source, not previous release ZIPs. Export logs and build provenance (source and payload
+SHA-256, versions) are retained as artifacts. The optional manual
+`verify_reproducibility` input repeats each export and compares payload hashes;
+ordinary runs do not repeat exports.
 
 ## Releases
 

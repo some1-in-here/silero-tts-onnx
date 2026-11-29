@@ -36,7 +36,7 @@ for _p in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HER
     if _p not in sys.path:
         sys.path.insert(0, _p)
 del _HERE, _p
-from _common import (DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
+from _common import (HUB_REPO, DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
                      collapse_call, finish, fixtures_dir,
                      inline_external_data, seed_all, stochastic_probe)
 
@@ -70,9 +70,9 @@ def main():
     }
     # Fidelity gate against torch.fft: need the original ISTFT params.
     torch._C._jit_set_profiling_mode(False)
-    model, _ = torch.hub.load(repo_or_dir="snakers4/silero-models",
+    model, _ = torch.hub.load(repo_or_dir=HUB_REPO,
                                model="silero_tts", language="ru",
-                               speaker="v5_ru", trust_repo=True)
+                               speaker="v5_ru", trust_repo=True, skip_validation=True)
     wv = model.packages[0].wrapped_jit_v
     assert (wv.istft.n_fft, wv.istft.hop_length, wv.istft.win_length) == \
         (2400, 600, 2400), "upstream ISTFT params changed: port must be re-based"
