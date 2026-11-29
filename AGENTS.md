@@ -24,6 +24,6 @@
   for the fixed spectral iSTFT artifact; do not downgrade acoustic/vocoder or
   change the existing Russian default policy. Preserve both memory modes.
 - After layered changes run the full suite with --require-models when Russian
-  assets are available, and check_multilingual_architecture.py against all ten
+  assets are available, and scripts/strategies/multilingual/check_architecture.py against all ten
   retained exports and original waveform fixtures in both memory modes. Keep
   graph hashes; code adaptation alone does not justify reconversion.

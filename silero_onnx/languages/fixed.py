@@ -9,6 +9,24 @@ import re
 from .base import AbstractLanguage
 
 
+_CYRILLIC_ALIASES = {
+    "b_bulb": "bg", "b_bulc": "bg", "b_tat": "tat", "marat_tt": "tat",
+    "b_kalmyk": "xal", "kalmyk_erdni": "xal", "kalmyk_delghir": "xal",
+    "b_bashkir": "bak", "b_myv": "erz", "b_cv": "chv", "cv_ekaterina": "chv",
+}
+
+
+def language_for(speaker, checkpoint):
+    """Language code used by this checkpoint for a fixed voice."""
+    if checkpoint.startswith("v3_"):
+        return checkpoint.removeprefix("v3_")
+    if checkpoint == "v4_cyrillic":
+        if speaker.startswith("kz_"):
+            return "kaz"
+        return _CYRILLIC_ALIASES.get(speaker, speaker.removeprefix("b_"))
+    return speaker.split("_", 1)[0]
+
+
 def prepare_ids(data, text, speaker, lang=None):
     """Preserve the original multilingual checkpoint's tokenization rules."""
     if speaker not in data['speaker_to_id'] or speaker == 'random':

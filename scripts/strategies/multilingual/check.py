@@ -1,6 +1,6 @@
 """Torch-free check of graph hashes and paired export fixtures.
 
-Use --model-dir and --fixtures-dir from export_multilingual.py. This is a
+Use --model-dir and --fixtures-dir from export.py. This is a
 numeric gate, not a native pronunciation or screen-reader acceptance test.
 """
 import argparse
@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import numpy as np
 import soundfile as sf

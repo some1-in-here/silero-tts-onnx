@@ -21,25 +21,19 @@ network. The per-component halves of this check already run as L1
 gates inside each export_*.py; this script is their end-to-end twin,
 runnable with one command in the build env:
 
-  python scripts/check_parity.py [--models onnx]
+  python scripts/strategies/v5/check_parity.py [--models onnx]
 """
 import argparse
 import os
 import sys
 
-# v5 build blocks moved to scripts/strategies/v5/ (symmetric layout).
-_V5_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "strategies", "v5")
-if _V5_DIR not in sys.path:
-    sys.path.insert(0, _V5_DIR)
-del _V5_DIR
-
-SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__))
+STRATEGIES_DIR = os.path.dirname(HERE)
+SCRIPTS_DIR = os.path.dirname(STRATEGIES_DIR)
 ROOT = os.path.dirname(SCRIPTS_DIR)
-if SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, SCRIPTS_DIR)
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)
+for _p in (ROOT, SCRIPTS_DIR, STRATEGIES_DIR, HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 TEXTS = ["Привет! Меня зовут Ксения.",
          "Меня зовут Лева Королев. Я уже готов открыть все ваши замки!"]

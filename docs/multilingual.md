@@ -1,8 +1,8 @@
 # Fixed-voice multilingual exports
 
 This additive path supports the ten checkpoint identities listed in
-`scripts/multilingual-checkpoints.json`. It does not change the existing
-Russian defaults, CLI, SSML, emphasis or stress strategies. The multilingual
+`scripts/strategies/multilingual/multilingual-checkpoints.json`. It does not change the existing
+Russian defaults, SSML, emphasis or stress strategies. The multilingual
 facade uses the same layered `EngineFactory`, not a separate session pipeline.
 
 ## Use
@@ -16,19 +16,17 @@ wheel contents. Do not point this API at the Russian five/six-stage bundles.
 import soundfile as sf
 from silero_onnx.multilingual import MultilingualRuntime
 
-tts = MultilingualRuntime("models/multilingual/v3_en", lower_memory=True)
+tts = MultilingualRuntime("models/onnx/v3_en", lower_memory=True)
 audio, symbol_durations = tts.synthesize("Hello, world!", "en_0", "en")
 sf.write("hello.wav", audio, tts.data["sample_rate"])
 ```
 
-For the general public API, explicitly opt in to the additional registrations:
+Selecting a fixed checkpoint in the public API registers its frontend automatically:
 
 ```python
 from silero_onnx import SileroTTS
-from silero_onnx.multilingual import register_multilingual
 
-register_multilingual()
-tts = SileroTTS(model_dir="models/multilingual/v3_en", language="fixed",
+tts = SileroTTS(model_dir="models/onnx/v3_en", language="fixed",
                 version="v3_en", lower_memory=True)
 audio, durations = tts.synthesize("Hello, world!", speaker="en_0", lang="en")
 ```
@@ -36,7 +34,7 @@ audio, durations = tts.synthesize("Hello, world!", speaker="en_0", lang="en")
 `fixed` denotes the literal, bundle-defined frontend, not automatic language
 detection or a replacement for the stress-aware Russian `ru` frontend. A bundle
 must match the selected checkpoint ID. Opt-in registration is idempotent and
-does not replace Russian registrations or add unsupported CLI choices.
+preserves Russian registrations. The CLI accepts these checkpoint IDs via `--model-version`.
 
 Use a fixed voice from `frontend.json`'s `speaker_to_id`. The return value is
 mono floating-point audio plus model symbol durations, not streaming chunks.
@@ -76,13 +74,28 @@ by this contribution.
 
 ## Rebuild
 
-Use the repository's separate export environment. Checkpoints are executable
-Python packages: obtain them from the official URLs in the inventory and
-verify their SHA-256. Never load an untrusted `.pt` file.
+Use the repository's separate export environment. The exporter automatically
+downloads the official checkpoint from the reviewed inventory, verifies its
+SHA-256 and caches it in `models/torch/`.
 
-```text
-python scripts/export_multilingual.py v3_en --checkpoint models/torch/v3_en.pt --out-dir models/multilingual/v3_en
+```bash
+python scripts/export.py --v3_en
 ```
+
+The default output is `models/onnx/v3_en/`. To use a custom bundle root, pass `--out-dir` to `export.py`. For an
+existing trusted local checkpoint, call the strategy directly, for example:
+
+```bash
+python scripts/strategies/multilingual/export.py v3_en --checkpoint models/torch/v3_en.pt
+```
+For example:
+
+```bash
+python scripts/export.py --v3_en --out-dir models/onnx
+```
+
+Checkpoints are executable Python packages; never load an untrusted `.pt`
+file. Local overrides must also match the reviewed SHA-256.
 
 The output directory must be empty. The command refuses unreviewed checkpoint
 hashes, compares the pure frontend with the original, checks reconstructed
@@ -99,15 +112,15 @@ initializers, precision, shapes or model calculations.
 Recheck a completed export in the separate torch-free runtime environment:
 
 ```text
-python scripts/check_multilingual.py --model-dir models/multilingual/v3_en --fixtures-dir models/multilingual/v3_en --lower-memory
-python scripts/package_multilingual.py --model-dir models/multilingual/v3_en --output dist/silero-v3_en-onnx-48000.zip
+python scripts/strategies/multilingual/check.py --model-dir models/onnx/v3_en --fixtures-dir models/onnx/v3_en --lower-memory
+python scripts/strategies/multilingual/package.py --model-dir models/onnx/v3_en --output dist/silero-v3_en-onnx-48000.zip
 ```
 
 To check all ten retained bundles through the layered public APIs in both memory
 modes, including every original-waveform fixture:
 
 ```text
-python scripts/check_multilingual_architecture.py --bundles-root models/multilingual --fixtures-root models/multilingual --output results.json
+python scripts/strategies/multilingual/check_architecture.py --bundles-root models/onnx --fixtures-root models/onnx --output results.json
 ```
 
 The resulting report may contain local paths. Review/redact it before sharing.
@@ -116,7 +129,7 @@ Packaging checks graph hashes and uses a strict file allowlist. It includes
 the model's license and attribution, not executable source checkpoints,
 recordings, logs or Python code. It refuses to replace an existing ZIP.
 
-Keep `scripts/multilingual-samples.json` provenance with test results. Several
+Keep `scripts/strategies/multilingual/multilingual-samples.json` provenance with test results. Several
 Western/Indic test sentences are machine-authored, not native-reviewed.
 Some published voices/languages have no representative test sentence in this
 set. A successful export is not a universal language-quality verdict.

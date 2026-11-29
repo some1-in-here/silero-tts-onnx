@@ -1,245 +1,299 @@
-<!-- Maintainers: README is user-facing only — no internals, no how-it-works,
-     no internal gate results. User-facing model sizes and rough speed are
-     allowed. Documentation rules and the doc map: CONTRIBUTING.md. -->
-
 # silero-onnx-tts 🔊
 
-A PyTorch-independent Russian text-to-speech engine powered by Silero TTS
-and ONNX Runtime. Text in, WAV out — no `torch` in the runtime process.
+Generate a 48 kHz WAV from text with Silero voices. All 12 checkpoints run on CPU through ONNX Runtime. Use the CLI for a quick recording or call the engine from Python.
 
-Two model generations: **v5_ru** and **v5_6_ru** (the default).
+[Quickstart](#quickstart) · [Features](#features) · [CLI](#cli) · [Models](#models) · [Python API](#python-api)
 
-## Quickstart: from zero to audible speech (copy-paste)
+<a id="quickstart"></a>
+
+## 🚀 Quickstart
+
+**1. 🛠️ Install**
+
+From the repository directory, using Python 3.12 or later:
 
 ```bash
-cd silero
-
-# 1. Build the ONNX models into models/onnx/ (one-time setup; requires torch).
-py -3.12 -m venv .venv-build
-.venv-build\Scripts\activate   # plain `python` uses the venv's Python 3.12; `py -3.12` would bypass it
-python -m pip install -r scripts/requirements-export.txt   # torch + onnx/onnxscript stacks, CPU-only torch index
-$env:PYTHONUTF8 = '1'   # Windows only: torch prints ✅/❌; cp1252 can crash without UTF-8 mode
-                        # Session-only: persists after deactivate until the shell closes; unset with `Remove-Item Env:PYTHONUTF8`
-python scripts/export_all.py
-python scripts/check_models.py   # expect "all 9 models + smoke tests (v5_ru + v5_6_ru) passed"
-deactivate  # leave the build venv; you can delete .venv-build afterward
-
-# 2. Install the runtime (no torch).
-py -3.12 -m pip install -e .   # onnxruntime, numpy, soundfile, num2words only
-
-# 3. Generate speech (models/onnx/ is discovered automatically).
-silero-onnx "Привет! Меня зовут Ксения." -o out.wav --speaker xenia
+python -m pip install .
 ```
 
-Play `out.wav` in any audio player, or stream speech directly to your speakers:
+<details>
+<summary>🐍 Install in a virtual environment (recommended)</summary>
+
+Use these commands instead of the installation above if you want an isolated
+runtime environment or your system does not allow direct pip installation.
+
+**🪟 Windows · PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install .
+```
+
+**🐚 Linux / macOS · bash or zsh**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+```
+
+Keep this environment active for everyday use (including steps 2 and 3).
+Run `deactivate` when you are finished.
+
+</details>
+
+**2. 📦 Get the models**
+
+<details open>
+<summary>📥 Download a ready-made ZIP</summary>
+
+Download the Russian model bundle from [Releases](https://github.com/some1-in-here/silero-tts-onnx/releases) and extract it:
+
+```bash
+# Download the v0.5.0 ZIP (contains both Russian checkpoints).
+python -c "
+from urllib.request import urlretrieve
+
+url = 'https://github.com/some1-in-here/silero-tts-onnx/releases/download/v0.5.0/silero_onnx_models.zip'
+urlretrieve(url, 'silero_onnx_models.zip')
+"
+
+# Extract the bundle for the v5_6_ru quickstart.
+python -m zipfile -e silero_onnx_models.zip models/onnx/v5_6_ru
+```
+
+For multilingual ZIPs, see the [original download table](https://github.com/some1-in-here/silero-tts-onnx/pull/5) (not yet published as GitHub release assets).
+
+</details>
+
+<details>
+<summary>🏗️ Export ONNX locally from the original Silero checkpoints</summary>
+
+Open a separate terminal in the repository directory (without the runtime
+`.venv` active). Create a temporary build environment for PyTorch:
+
+**🪟 PowerShell**
+```powershell
+py -3.12 -m venv .venv-build
+.\.venv-build\Scripts\Activate.ps1
+$env:PYTHONUTF8 = '1'
+```
+
+**🐚 bash / zsh**
+```bash
+python3 -m venv .venv-build
+source .venv-build/bin/activate
+```
+
+Run these commands in the build environment:
+
+```bash
+# Install the export dependencies (including PyTorch).
+python -m pip install -r scripts/requirements-export.txt
+
+# Download and export the Russian v5_6_ru checkpoint.
+python scripts/export.py --v5_6_ru
+
+# Leave the build environment.
+deactivate
+```
+
+To export other checkpoints, replace `--v5_6_ru` with their IDs (e.g. `--v3_en`),
+or use `--all-checkpoints` to export all 12. Each bundle is saved to
+`models/onnx/<checkpoint-id>/`. Run `python scripts/export.py --help` for all options.
+
+Return to the original terminal from step 1 and continue with step 3.
+If you chose the optional runtime `.venv`, it should still be active there.
+You can delete `.venv-build` after a successful export; the ONNX models remain.
+[Export guide](scripts/README.md)
+
+</details>
+
+**3. 🔊 Generate your first WAV.**
+
+```bash
+# Write hello.wav using the Russian voice xenia.
+silero-onnx --model-version v5_6_ru --models-dir models/onnx/v5_6_ru --speaker xenia "Привет, мир!" -o hello.wav
+```
+
+Open `hello.wav` in your audio player. Keep each checkpoint in its own directory when you try another voice.
+
+<a id="features"></a>
+
+## ✨ Features
+
+- 🎙️ **Choose a voice.** The Russian models include `aidar`, `baya`, `eugene`, `kseniya` and `xenia`. Ten more checkpoints cover English, German, Spanish, French and multilingual voice sets.
+- 🧠 **Read Russian naturally.** Both Russian models expand numbers and abbreviations, place stress and resolve homographs. Write `з+амок` or `зам+ок` to choose the stressed vowel yourself.
+- ✨ **Shape the delivery.** Use SSML for pauses, rate and pitch in Russian. With `v5_6_ru`, emphasize a word with `**важно**` or bring it into focus with `*важно*`.
+- 📦 **Keep the runtime small.** Download just the checkpoint you want. PyTorch is only required when exporting models.
+
+<a id="cli"></a>
+
+## ⌨️ CLI
+
+```bash
+# Discover checkpoints and see the available options
+silero-onnx --model-list
+silero-onnx --help
+
+# After obtaining v3_en: list the bundle’s languages and voices
+silero-onnx --models-dir models/onnx/v3_en --model-version v3_en --language-list
+silero-onnx --models-dir models/onnx/v3_en --model-version v3_en --language en --speaker-list
+
+# Print ready-to-run examples for Russian voices, emphasis and SSML
+silero-onnx --examples
+```
+
+<details>
+<summary>📋 Full output of silero-onnx --examples</summary>
+
+```text
+📌 Basic
+  silero-onnx "Привет! Меня зовут Ксения." -o out.wav
+
+🎯 Versions (default is v5_6_ru)
+  silero-onnx "Это версия по умолчанию. Вот слово с нажимом: **важно**." -o v56.wav
+  silero-onnx --model-version v5_ru "Классическая версия: **звёздочки** здесь не работают." -o v5.wav
+  silero-onnx --model-list
+
+✨ Emphasis (**word** emphasized, *word* focused, <intensity=0..3> strength)
+  silero-onnx "Сначала с нажимом: **важно**. Потом без нажима: важно." -o emph.wav
+  silero-onnx "Сначала в фокусе: *важно*. Потом без фокуса: важно." -o focus.wav
+  silero-onnx "<intensity=1>Фокус слабее: *важно*.</intensity>" -o focus1.wav
+  silero-onnx "<intensity=3>Фокус сильнее: *важно*.</intensity>" -o focus3.wav
+
+🎙️ Voices
+  silero-onnx --speaker-list
+  silero-onnx "Так звучит этот голос." -o voice-baya.wav --speaker baya
+
+✍️ Stress marks (+) go BEFORE the stressed vowel and win
+  silero-onnx "З+амок был открыт." -o castle.wav --speaker baya
+  silero-onnx "Зам+ок был открыт." -o lock.wav --speaker baya
+
+⏱️ Punctuation shapes delivery (measured, not decorative: '...' resculpts phrasing, '—' adds a beat)
+  silero-onnx "Подожди... Продолжаю." -o dots.wav
+  silero-onnx "Он — молодец." -o dash.wav
+
+⚡ SSML (needs --ssml; <speak> root is mandatory)
+  <break> — exact pauses (ms, whole seconds, strength):
+  silero-onnx --ssml "<speak>Сейчас будет пауза. <break time='500ms'/> Вот она была.</speak>" -o pause-500ms.wav
+  silero-onnx --ssml "<speak>Сейчас будет пауза. <break time='2s'/> Вот она была.</speak>" -o pause-2s.wav
+  silero-onnx --ssml "<speak>Сейчас будет пауза. <break strength='weak'/> Вот она была.</speak>" -o pause-weak.wav
+  silero-onnx --ssml "<speak>Первая часть. <break strength='x-strong'/> Вторая часть после очень длинной паузы.</speak>" -o pause-x-strong.wav
+  silero-onnx --ssml "<speak>Раз. <break time='250ms'/> Два. <break strength='strong'/> Три.</speak>" -o pause-mixed.wav
+  <prosody> — the speech announces itself:
+  silero-onnx --ssml "<speak><prosody rate='fast'>Я говорю быстро-быстро!</prosody> <prosody rate='slow'>А теперь медленно и размеренно.</prosody>А теперь как обычно.</speak>" -o rate.wav
+  silero-onnx --ssml "<speak><prosody pitch='high'>Здесь я говорю высоко.</prosody> <prosody pitch='low'>А здесь низко.</prosody></speak>" -o pitch.wav
+  silero-onnx --ssml "<speak><prosody rate='slow' pitch='low'>Говорю медленно и низко.</prosody></speak>" -o slow-low.wav
+  silero-onnx --ssml "<speak><prosody rate='slow'>Говорю медленно, <prosody pitch='high'>а это слово высоко</prosody> и снова ровно.</prosody></speak>" -o nested.wav
+  <p> and <s> — paragraph/sentence breaks (x-strong/strong):
+  silero-onnx --ssml "<speak><s>Это конец первого предложения.</s><s>А это начало второго.</s></speak>" -o sentences.wav
+  NOTE: without --ssml, tags are plain text — <break .../> gets vocalized (numbers inside expand), it never pauses.
+  NOTE: <intensity> and **/ * markers are v5_6_ru only.
+
+📁 Custom models
+  silero-onnx --models-dir D:\models\silero\onnx "Привет из указанной папки моделей!" -o models-dir.wav
+```
+
+</details>
+
+Set `SILERO_ONNX_MODELS` to the extracted checkpoint directory to omit `--models-dir`.
+
+<a id="models"></a>
+
+## 🗂️ Models
+
+<details open>
+<summary>🎙️ V5 · Russian checkpoints (default: v5_6_ru)</summary>
+
+| Checkpoint | Languages | Capabilities |
+|---|---|---|
+| `v5_6_ru` | Russian | Automatic stress, homograph resolution, question intonation, emphasis and focus, SSML |
+| `v5_ru` | Russian | Automatic stress, homograph resolution, SSML |
+
+</details>
+
+The ten fixed-voice checkpoints below take plain text. Expand numbers before synthesis. [Multilingual input guide](docs/multilingual.md)
+
+<details>
+<summary>🌐 V5 · Multilingual checkpoints</summary>
+
+| Checkpoint | Languages | Capabilities |
+|---|---|---|
+| `v5_turkic` | Chuvash, Crimean Tatar, Gagauz, Karakalpak, Kyrgyz, Khakas, Sakha, Siberian Tatar, Tatar, Tajik, Turkmen, Tuvan, Uzbek, Kalmyk | Language-specific voices |
+| `v5_caucasian` | Abaza, Adyghe, Aghul, Avar, Chechen, Dargin, Ingush, Kabardian, Karachay-Balkar, Kumyk, Lak, Lezgin, Ossetian, Tabasaran, Tsakhur | Language-specific voices |
+| `v5_cis_base_nostress` | Azerbaijani, Bashkir, Belarusian, Chuvash, Erzya, Armenian, Georgian, Kazakh, Kabardian, Kyrgyz, Khakas, Moksha, Russian, Sakha, Tatar, Tajik, Udmurt, Ukrainian, Uzbek, Kalmyk | Supply stress for Slavic languages |
+| `v5_cis_ext` | Chuvash, Kazakh, Tatar, Ukrainian, Uzbek, Kalmyk | Supply stress for every language |
+
+</details>
+
+<details>
+<summary>🌐 V4 · Indic and Cyrillic checkpoints</summary>
+
+| Checkpoint | Languages | Capabilities |
+|---|---|---|
+| `v4_indic` | Bengali, Gujarati, Hindi, Kannada, Malayalam, Manipuri, Rajasthani, Tamil, Telugu | Fixed voices with ISO-romanized input |
+| `v4_cyrillic` | Avar, Bashkir, Bulgarian, Chechen, Chuvash, Erzya, Kazakh, Khakas, Komi-Zyrian, Karachay-Balkar, Lezgin, Meadow Mari, Hill Mari, Nogai, Ossetian, Russian, Sakha, Tatar, Tuvan, Udmurt, Uzbek, Kalmyk | Fixed voices with Cyrillic input |
+
+</details>
+
+<details>
+<summary>🌐 V3 · English, German, Spanish and French</summary>
+
+| Checkpoint | Languages | Capabilities |
+|---|---|---|
+| `v3_en` | English | 118 fixed voices |
+| `v3_de` | German | 5 fixed voices |
+| `v3_es` | Spanish | 3 fixed voices |
+| `v3_fr` | French | 6 fixed voices |
+
+</details>
+
+Older releases bundle both Russian checkpoints in `silero_onnx_models.zip`.
+
+<a id="python-api"></a>
+
+## 🐍 Python API
+
+Point `model_dir` at the extracted or exported checkpoint directory.
+
+<details open>
+<summary>🎙️ v5_6_ru · Russian with emphasis</summary>
 
 ```python
-import sounddevice as sd  # pip install sounddevice
 from silero_onnx import SileroTTS
 
-tts = SileroTTS(model_dir="path/to/models")  # explicit path (or SILERO_ONNX_MODELS); v5_6_ru by default
-audio, _ = tts.synthesize("Меня зовут **Ксения**.", speaker="xenia")
-sd.play(audio, 48000)
-sd.wait()
+tts = SileroTTS(version="v5_6_ru", model_dir="models/onnx/v5_6_ru")
+tts.synthesize_to_file("Меня зовут **Ксения**.", "russian.wav", speaker="xenia")
 ```
 
-**Next:** [Install](#install) · [Usage](#usage)
+</details>
 
-Build details: [`scripts/README.md`](scripts/README.md). Development and internals: [`DEVELOPMENT.md`](DEVELOPMENT.md).
-
-## Features
-
-- ✨ Emphasis: `**word**` emphasized, `*word*` focused,
-  `<intensity=0..3>` focus strength — see [Emphasis](#emphasis).
-- 🗣️ 5 voices: `aidar`, `baya`, `kseniya`, `eugene`, `xenia`, 48 kHz, CPU.
-- 📦 Runtime deps only: `onnxruntime`, `numpy`, `soundfile`, `num2words`.
-- ⚡ Fast on CPU: ~25× realtime — no GPU needed.
-- 🧠 Smart frontend: abbreviations, numbers (including negative and fractional),
-  automated stress, yo-letter and homograph disambiguation.
-- 🎯 Faithful output: the exported models are numerically gated against the
-  original Silero pipeline during build.
-
-## Install
-
-Two environments, strictly separated: torch (~2 GB) lives **only** in a
-throwaway build venv used to export the models. Everyday use needs just the
-lean runtime. If you download prebuilt models from Releases, you can skip the
-build environment entirely.
-
-| | 🏭 Build env | 📦 Runtime env |
-|---|---|---|
-| What | the factory (model exporters) | the runtime (this package) |
-| torch | yes (export needs it) | never (stays torch-free) |
-| Where | a separate `.venv-build` | your normal environment |
-| When | once (to build `models/onnx/`, then dormant) | always (to use the voices) |
-
-### 🏭 Build env (only to export or regenerate models)
-
-```bash
-py -3.12 -m venv .venv-build
-.venv-build\Scripts\activate   # plain `python` uses the venv's Python 3.12; `py -3.12` would bypass it
-python -m pip install -r scripts/requirements-export.txt   # torch + onnx/onnxscript stacks, CPU-only torch index
-$env:PYTHONUTF8 = '1'   # Windows only: torch prints ✅/❌; cp1252 can crash without UTF-8 mode
-                        # Session-only: persists after deactivate until the shell closes; unset with `Remove-Item Env:PYTHONUTF8`
-python scripts/export_all.py
-python scripts/check_models.py   # expect "all 9 models + smoke tests (v5_ru + v5_6_ru) passed"
-deactivate  # leave the build venv; you can delete .venv-build afterward
-```
-
-### 📦 Runtime env (everyday use, no torch)
-
-```bash
-py -3.12 -m pip install -e .   # onnxruntime, numpy, soundfile, num2words only
-```
-
-## Models
-
-The ONNX models are data, not code: they are **not** bundled in the wheel.
-Download the ready-made files from
-[GitHub Releases](https://github.com/some1-in-here/silero-tts-onnx/releases)
-— one ZIP with everything, or individual files — into a local directory.
-
-| Model set | Files | Approx. size on disk |
-|---|---|---|
-| `v5_6_ru` (default) | 4 own (acoustic, duration & pitch predictors, vocoder) + 2 shared (stress, ngram) | ~307 MB |
-| `v5_ru` | 3 own (acoustic, vocoder, istft) + the same 2 shared (stress, ngram) | ~307 MB |
-| both sets (one ZIP) | all 9 | ~489 MB |
-
-### Version capabilities
-
-| ID | Speakers | Stress / Homographs | Questions | Emphasis / Exclamations | SSML | Sample rate | Language |
-|----|----------|---------------------|-----------|-------------------------|------|-------------|----------|
-| `v5_6_ru` | динамически | ✅ | ✅ | ✅ | ✅ (rate, pitch, breaks) | 48000 | `ru` |
-| `v5_ru` | динамически | ✅ | ❌ | ❌ | ✅ (rate, pitch, breaks) | 48000 | `ru` |
-
-Point the runtime at that directory with `SILERO_ONNX_MODELS` (or the
-`model_dir=` argument). The CLI also discovers `<repo>/models/onnx/`
-automatically.
-
-No prebuilt release for your case? Build the models once:
-[`scripts/README.md`](scripts/README.md). The current `v5_6_ru`
-acoustic graph takes a `pitch_coefs` input; artifacts from older
-releases must be re-exported before they can be used with this runtime.
-
-For opt-in fixed-voice English, Western European, Indic, Cyrillic and
-multilingual checkpoint path, see [multilingual usage and limitations](docs/multilingual.md).
-It does not change the Russian CLI defaults.
-
-## Usage
-
-Two interfaces, one engine. Select the model version with
-`version="v5_ru"` in Python or `--model-version v5_ru` in the CLI.
-The default is `v5_6_ru`; `v5_ru` is the classic pipeline.
-
-### A. Python library (embed in your code)
+<details>
+<summary>🌍 v5_cis_ext · Ukrainian with explicit stress</summary>
 
 ```python
 from silero_onnx import SileroTTS
 
-tts = SileroTTS(model_dir="path/to/models")  # or SILERO_ONNX_MODELS; defaults to v5_6_ru
-audio, _ = tts.synthesize("Меня зовут **Ксения**.", speaker="xenia")  # float32 mono, 48 kHz
-tts.synthesize_to_file("Привет, мир!", "out.wav", speaker="baya")
-print(tts.speakers)  # ['aidar', 'baya', 'eugene', 'kseniya', 'xenia']
-
-tts5 = SileroTTS(model_dir="path/to/models", version="v5_ru")  # classic v5 pipeline
+tts = SileroTTS(version="v5_cis_ext", model_dir="models/onnx/v5_cis_ext")
+voice = tts.speakers_for("ukr")[0]
+tts.synthesize_to_file("Любл+ю сл+ухати к+азки.", "ukrainian.wav", speaker=voice, lang="ukr")
 ```
 
-### B. CLI utility (one-liners, scripts, no Python code)
+</details>
 
-```bash
-silero-onnx "Сначала с нажимом: **важно**. Потом без нажима: важно." -o emph.wav
-silero-onnx --model-version v5_ru "Привет! Меня зовут Ксения." -o out5.wav
+<details>
+<summary>🗣️ v4_indic · Hindi with ISO-romanized text</summary>
 
-silero-onnx --help      # --models-dir, --output, --speaker, --model-version, --ssml, --speaker-list, --model-list, --examples
-silero-onnx --examples  # runnable samples: versions, emphasis, stress, SSML
-silero-onnx --speaker-list   # needs no models; --model-list lists versions
+```python
+from silero_onnx import SileroTTS
+
+tts = SileroTTS(version="v4_indic", model_dir="models/onnx/v4_indic")
+audio, durations = tts.synthesize("prasidda kabīra adhyētā", speaker="hindi_female", lang="hindi")
+print(f"{len(audio) / 48000:.2f} seconds")
 ```
 
-One utterance per call: for very long texts, split at sentence boundaries
-(same ~1000-character guidance as the original Silero).
+</details>
 
-## Emphasis
-
-| Markup | Effect | Example |
-|---|---|---|
-| `**word**` | Emphasized | `Меня зовут **Ксения**.` |
-| `*word*` | Focused | `Меня зовут *Ксения*.` |
-| `<intensity=N>` | Scales the strength of `*`/`**` marks, 0–3 (default 3) | `<intensity=1>*Тихо* говорю.</intensity>` |
-
-`<intensity=N>` only modulates words that already carry a `*` / `**`
-mark; without marks it has no effect — a warning is printed (the
-original Silero behaves the same). The level is per-utterance: if
-several tags disagree, the first one wins and a warning is printed.
-`**...**` wraps a single word — spaces inside are invalid markup and
-are rejected exactly like upstream (`**два** **слова**`, not
-`**два слова**`). `*...*` may span several words: each word of the
-span becomes focused, exactly as upstream (verified bit-identical).
-In SSML the tag is stripped before XML parsing, exactly as upstream
-does; plain text accepts it too.
-
-## SSML (`--ssml` / `ssml=True`)
-
-The `<speak>` root is mandatory: without it, the parser raises
-`ValueError` (the CLI prints a one-line error, no traceback). Plain text
-without `--ssml` never parses tags: `<break/>` is not a pause — the
-markup characters are dropped by the text frontend. User `+` stress
-marks keep working inside SSML. Unsupported tags and unknown
-`<break>`/`<prosody>` attributes are rejected with a clear `ValueError`
-(shown as a clean CLI error), never silently dropped.
-
-| Tag | What it does | Example |
-|---|---|---|
-| `<break time="500ms"/>` / `<break time="2s"/>` | Exact pause (milliseconds or whole seconds) | `…пауза. <break time='500ms'/> Вот…` |
-| `<break strength="…"/>` | `x-weak` 25 ms … `x-strong` 1000 ms | `<break strength='weak'/>` |
-| `<prosody rate="…">` | `x-slow` 0.5 … `x-fast` 1.5, or `150%` | `<prosody rate='fast'>Скорее!</prosody>` |
-| `<prosody pitch="…">` | `x-low` 0.75 … `x-high` 1.25, `robot` 0, or `+12%` / `-10%` | `<prosody pitch='high'>Высоко.</prosody>` |
-| `<p>` / `<s>` | Paragraph/sentence breaks (`x-strong` / `strong`) | `<s>Первое.</s><s>Второе.</s>` |
-
-A break on a phrase-final position can be shorter than requested — the
-sentence-final duration cap wins there, exactly as in the original
-Silero models.
-
-Run `silero-onnx --examples` for runnable samples.
-
-## Environment variables
-
-| Variable | What it does |
-|---|---|
-| `SILERO_ONNX_MODELS` | model directory (validated by the version's acoustic file). Priority: explicit `model_dir=` argument → this var → `<repo>/models/onnx` autodiscovery (**CLI only**; library code never looks there) |
-| `SILERO_ONNX_CACHE` | tokenizer cache root (default `~/.cache/silero_onnx`) |
-| `NO_COLOR` | disable CLI colors (standard convention; colors are also auto-off on pipes) |
-| `PYTHONUTF8` | not ours — stock Python: forces UTF-8 output (needed on cp1252 Windows consoles) |
-
-Set per-session (`$env:SILERO_ONNX_MODELS='D:\models\silero\onnx'` /
-`export SILERO_ONNX_MODELS=...`) or persistently (Windows environment
-settings / `.bashrc`). Nothing is stored in the project — env vars live
-in the OS environment, each process reads them at startup.
-
-## Tests
-
-```bash
-py -3.12 -m pip install -e ".[dev]"
-py -3.12 -m pytest tests/ -v
-```
-
-Model-dependent tests need a built `models/onnx/` directory (or
-`SILERO_ONNX_MODELS`); without it they skip automatically with an explicit
-reason. Development and internals: [`DEVELOPMENT.md`](DEVELOPMENT.md);
-contribution and documentation rules: [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-## License
-
-This project is licensed under **CC BY-NC-SA 4.0** (see `LICENSE`).
-In short: non-commercial use only, credit the authors, share alike.
-
-- Original author: the **Silero Team**
-  ([silero-models](https://github.com/snakers4/silero-models)).
-- This product is a **derivative work** (Adapted Material) based on the
-  Silero TTS v5 family (`v5_ru` / `v5_6_ru`), used under CC BY-NC-SA 4.0.
-  What was changed:
-  weights transplanted into reimplemented modules and exported to
-  ONNX (acoustic/vocoder/ISTFT), stress/ngram cores exported to ONNX,
-  frontend and tooling rewritten torch-free.
-- Stress/accentor models come from
-  [`silero-stress`](https://github.com/snakers4/silero-stress) under the MIT license,
-  © Silero Team.
+[Export your own models](scripts/README.md) · [Development and tests](DEVELOPMENT.md) · [License (CC BY-NC-SA 4.0)](LICENSE) · [Model licenses and attribution](MULTILINGUAL-NOTICES.md)

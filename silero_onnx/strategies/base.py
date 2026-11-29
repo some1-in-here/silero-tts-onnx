@@ -83,9 +83,9 @@ class AbstractTTSStrategy(ABC):
         return text
 
     def synthesize_to_file(self, text, path, speaker="xenia",
-                           sample_rate=SAMPLE_RATE, ssml=False):
+                           sample_rate=SAMPLE_RATE, ssml=False, **kwargs):
         """Like synthesize(), but writes a WAV file; returns its path."""
-        audio, _dur = self.synthesize(text, speaker, sample_rate, ssml=ssml)
+        audio, _dur = self.synthesize(text, speaker, sample_rate, ssml=ssml, **kwargs)
         import os
         outdir = os.path.dirname(os.path.abspath(path))
         try:

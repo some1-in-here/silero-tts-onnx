@@ -134,7 +134,7 @@ def test_export_rejects_disabled_validation():
     import subprocess
     import sys
     root = Path(__file__).resolve().parent.parent
-    result = subprocess.run([sys.executable, "-O", str(root / "scripts/export_multilingual.py"), "--help"],
+    result = subprocess.run([sys.executable, "-O", str(root / "scripts/strategies/multilingual/export.py"), "--help"],
                             capture_output=True, text=True)
     assert result.returncode != 0
     assert "do not use Python -O" in result.stderr
@@ -147,7 +147,7 @@ def test_package_allowlist_hashes_and_no_overwrite(tmp_path):
     import zipfile
     root = Path(__file__).resolve().parent.parent
     d = data()
-    inventory = json.loads((root / "scripts/multilingual-checkpoints.json").read_text(encoding="utf-8"))
+    inventory = json.loads((root / "scripts/strategies/multilingual/multilingual-checkpoints.json").read_text(encoding="utf-8"))
     d.update(id="v3_en", source_sha256=inventory["v3_en"]["sha256"])
     d["graphs"] = {}
     for name in ("acoustic.onnx", "vocoder.onnx"):
@@ -157,7 +157,7 @@ def test_package_allowlist_hashes_and_no_overwrite(tmp_path):
     (tmp_path / "frontend.json").write_text(json.dumps(d), encoding="utf-8")
     (tmp_path / "private.log").write_text("must not be bundled", encoding="utf-8")
     output = tmp_path / "package.zip"
-    command = [sys.executable, str(root / "scripts/package_multilingual.py"),
+    command = [sys.executable, str(root / "scripts/strategies/multilingual/package.py"),
                "--model-dir", str(tmp_path), "--output", str(output)]
     subprocess.run(command, check=True, capture_output=True)
     with zipfile.ZipFile(output) as z:

@@ -5,8 +5,8 @@ Three pipelines, split by cost. Architecture rationale: `DEVELOPMENT.md` §5.
 | Workflow | Trigger | What it runs |
 |---|---|---|
 | [`ci.yml`](ci.yml) | every push (any branch) + pull requests (+ manual) | torch-free, model-free: install runtime + dev extras, torch-free import and light CLI smoke checks, `pytest` — model-dependent tests skip and are reported in one summary line (per-test reasons available with `-rs`; see [`../../tests/conftest.py`](../../tests/conftest.py)) |
-| [`e2e.yml`](e2e.yml) | every push to `master` (any merge included) + manual (`workflow_dispatch`, any branch) | full pipeline: build env (CPU torch) → `export_all.py` (both model sets) → `check_models.py` (all 9 artifacts) → `check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run → gate-log summary + upload |
-| [`export_and_release.yml`](export_and_release.yml) | `v*` tags (or manual with a `version` input) | the same export/validate/test chain, then packages the release ZIP + individual models and publishes the GitHub Release; any gate failure stops the chain before publishing |
+| [`e2e.yml`](e2e.yml) | every push to `master` (any merge included) + manual (`workflow_dispatch`, any branch) | full pipeline: build env (CPU torch) → `export.py` (both model sets) → `check_models.py` (all 9 artifacts) → `strategies/v5/check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run → gate-log summary + upload |
+| [`export_and_release.yml`](export_and_release.yml) | `v*` tags (or manual with a `version` input) | the same export/validate/test chain, then packages each Russian checkpoint, verifies the ten multilingual ZIPs by SHA-256 and publishes the GitHub Release; any gate failure stops the chain before publishing |
 
 ## Running the full E2E
 

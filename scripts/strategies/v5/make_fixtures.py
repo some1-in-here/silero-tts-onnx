@@ -15,20 +15,20 @@ make_spec() additionally validates the versioned runtime tables in
 silero_onnx/data/ (speakers.json, symbols.json) against the hub
 package — write-or-fail, never silent (see _common.write_*_json).
 
-Runs automatically as step 0 of export_all.py, or standalone:
+Runs automatically as step 0 of export.py, or standalone:
 
-  python scripts/make_fixtures.py [--out-dir onnx]
+  python scripts/strategies/v5/make_fixtures.py [--out-dir onnx]
 """
 import argparse
 import os
 import sys
 
-# v5 build blocks moved to scripts/strategies/v5/ (symmetric layout).
-_V5_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                       "strategies", "v5")
-if _V5_DIR not in sys.path:
-    sys.path.insert(0, _V5_DIR)
-del _V5_DIR
+# This fixture generator belongs to the v5 export track.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+for _p in (os.path.dirname(_HERE), _HERE):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+del _HERE, _p
 
 from _common import (DEFAULT_OUT_DIR, Logger, begin, finish, fixtures_dir,
                      package_data_path, write_speakers_json,
@@ -155,10 +155,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR,
                     help="destination root (fixtures go to <out-dir>/fixtures)")
+    ap.add_argument("--stress-only", action="store_true",
+                    help="generate only the shared stress fixture (no v5_ru checkpoint needed)")
     a = ap.parse_args()
 
     log = Logger()
-    begin(log, "make_fixtures.py", "fixtures/stress_ref.pt + spec_ref.pt")
+    purpose = "fixtures/stress_ref.pt" if a.stress_only else "fixtures/stress_ref.pt + spec_ref.pt"
+    begin(log, "make_fixtures.py", purpose)
     fx = fixtures_dir(a.out_dir)
     os.makedirs(fx, exist_ok=True)
 
@@ -174,12 +177,14 @@ def main():
                os.path.join(fx, "stress_ref.pt"))
     log.log("wrote stress_ref.pt")
 
-    spec = make_spec(log)
-    spec_path = os.path.join(fx, "spec_ref.pt")
-    torch.save(spec, spec_path)
+    artifacts = [os.path.join(fx, "stress_ref.pt")]
+    if not a.stress_only:
+        spec = make_spec(log)
+        spec_path = os.path.join(fx, "spec_ref.pt")
+        torch.save(spec, spec_path)
+        artifacts.append(spec_path)
     finish(log, os.path.join(a.out_dir, "fixtures_result.txt"),
-           [os.path.join(fx, "stress_ref.pt"), spec_path],
-           "make_fixtures", True)
+           artifacts, "make_fixtures", True)
 
 
 if __name__ == "__main__":

@@ -709,7 +709,8 @@ def test_cli_model_list_needs_no_models(monkeypatch):
     buf = io.StringIO()
     with redirect_stdout(buf):
         assert _eng.main(["--model-list"]) is None
-    assert buf.getvalue().split() == ["v5_6_ru", "v5_ru"]
+    from silero_onnx.models.fixed import CHECKPOINTS
+    assert buf.getvalue().split() == sorted((*CHECKPOINTS, "v5_6_ru", "v5_ru"))
 
 
 def test_cli_speaker_list_needs_no_models(monkeypatch):

@@ -12,7 +12,7 @@ Inputs : input_ids (B,T) int64, homo_start_ids (B,) int64,
 Output : logits (B,1) fp32 variant scores (sigmoid + round in runtime).
 
 The reference batch (7 real homograph windows) is generated, not
-versioned: <out-dir>/fixtures/stress_ref.pt via scripts/make_fixtures.py
+versioned: <out-dir>/fixtures/stress_ref.pt via scripts/strategies/v5/make_fixtures.py
 (run from the repo root).
 
 Gates: L1 onnx.checker + ORT vs torch max_abs <= 1e-4 + variant agreement
@@ -30,9 +30,9 @@ import os
 import sys
 
 # Path bootstrap for `python scripts/strategies/v5/<this>.py`
-# (v5 blocks live next to this file; shared _common in scripts/).
+# (v5 blocks live next to this file; shared _common in scripts/strategies/).
 _HERE = os.path.dirname(os.path.abspath(__file__))
-for _p in (os.path.dirname(os.path.dirname(_HERE)), _HERE):
+for _p in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 del _HERE, _p
@@ -62,7 +62,7 @@ def main():
     if not os.path.isfile(fx_file):
         raise SystemExit(
             "export_stress: missing fixture " + fx_file + " — run "
-            "python scripts/make_fixtures.py (or export_all.py) first")
+            "python scripts/strategies/v5/make_fixtures.py (or export.py) first")
     ref = torch.load(fx_file, weights_only=True)
     ids, st, en = ref["ids"], ref["starts"], ref["ends"]
     with torch.no_grad():

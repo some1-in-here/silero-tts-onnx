@@ -32,22 +32,25 @@ def expected_names():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--models", default=os.path.join(ROOT, "models", "onnx"),
-                    help="built model directory (from export_all.py)")
+                    help="built model directory (from export.py)")
     ap.add_argument("--zip", dest="zip_path",
                     default=os.path.join(ROOT, "models",
                                          "silero_onnx_models.zip"),
                     help="output zip path (inside git-ignored models/ "
                          "by default)")
+    from silero_onnx.versions import MODEL_SETS
+    ap.add_argument("--version", choices=sorted(MODEL_SETS),
+                    help="package only this Russian checkpoint, including its shared graphs")
     a = ap.parse_args()
 
-    names = expected_names()
+    names = sorted(MODEL_SETS[a.version].values()) if a.version else expected_names()
     missing = [n for n in names
                if not os.path.isfile(os.path.join(a.models, n))]
     if missing:
         raise SystemExit(
             "package_models: FAILED: missing " + ", ".join(missing)
             + " in " + a.models + " (MODEL_SETS lists them as required; "
-            "run scripts/export_all.py first)")
+            "run scripts/export.py first)")
     with zipfile.ZipFile(a.zip_path, "w", zipfile.ZIP_DEFLATED) as z:
         for n in names:
             z.write(os.path.join(a.models, n), n)

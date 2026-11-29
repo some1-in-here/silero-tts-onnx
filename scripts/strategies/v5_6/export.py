@@ -76,8 +76,8 @@ V5_DIR = os.path.join(STRATEGIES_DIR, "v5")
 ROOT = os.path.dirname(SCRIPTS_DIR)
 # THIS_DIR: v5_6 ports (must win over v5/acoustic.py: both tracks have
 # an `acoustic` module); V5_DIR: shared v5 blocks (same arch, reused
-# without duplication); STRATEGIES_DIR: AbstractExportPipeline;
-# SCRIPTS_DIR: _common; ROOT: runtime package.
+# without duplication); STRATEGIES_DIR: AbstractExportPipeline and _common;
+# ROOT: runtime package.
 for _p in (ROOT, SCRIPTS_DIR, STRATEGIES_DIR, V5_DIR, THIS_DIR):
     if _p in sys.path:
         sys.path.remove(_p)

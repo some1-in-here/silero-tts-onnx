@@ -7,11 +7,25 @@ from pathlib import Path
 import sys
 import time
 import traceback
+
+# Keep the export process isolated and reject disabled parity assertions
+# before importing PyTorch or any other build dependency.
+if not __debug__:
+    raise RuntimeError("Export validation requires assertions; do not use Python -O")
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT))
+
 from silero_onnx.multilingual import MultilingualRuntime as Runtime
+from silero_onnx.languages.fixed import language_for
 from vocoder_ports import make_vocoder
 from strip_onnx_diagnostics import strip_diagnostics
+from checkpoints import resolve_checkpoint
 
-ROOT = Path(__file__).resolve().parents[3]
 import ports as base
 
 torch, np, ort, onnx, sf = base.torch, base.np, base.ort, base.onnx, base.sf
@@ -41,20 +55,6 @@ def frontend_data(model, part, system):
         "alphabet":list(getattr(part,"alphabet",[])),"sos":getattr(system,"sos_token","|"),
         "eos":getattr(system,"eos_token","~"),"phons":getattr(part,"phons",False),
         "modern":hasattr(model,"packages"),"sample_rate":48000}
-
-
-def language_for(speaker, candidate):
-    if candidate.startswith("v3_"):
-        return candidate[-2:]
-    if candidate == "v4_indic":
-        return speaker.split("_")[0]
-    if candidate == "v4_cyrillic":
-        aliases={"b_bulb":"bg","b_bulc":"bg","b_ru":"ru","b_tat":"tat","marat_tt":"tat",
-                 "b_kalmyk":"xal","kalmyk_erdni":"xal","kalmyk_delghir":"xal", "b_bashkir":"bak",
-                 "b_sah":"sah","b_myv":"erz","b_kjh":"kjh","b_krc":"krc","b_cv":"chv",
-                 "cv_ekaterina":"chv","b_udm":"udm","b_lez":"lez","b_oss":"oss","b_ava":"ava"}
-        return aliases.get(speaker,"kaz" if speaker.startswith("kz_") else speaker[2:])
-    return speaker.split("_")[0]
 
 
 def feeds(part, system, text, speaker, lang):
@@ -150,25 +150,23 @@ def main():
     parser.add_argument("id", choices=[
         "v3_en", "v3_de", "v3_es", "v3_fr", "v4_indic", "v4_cyrillic",
         "v5_turkic", "v5_caucasian", "v5_cis_base_nostress", "v5_cis_ext"])
-    parser.add_argument("--checkpoint", type=Path, required=True,
-                        help="Trusted official torch.package file (loading it executes Python)")
-    parser.add_argument("--out-dir", type=Path, required=True,
-                        help="New/empty model directory; existing data is never overwritten")
+    parser.add_argument("--checkpoint", type=Path,
+                        help="Optional trusted local checkpoint; otherwise download the reviewed official file")
+    parser.add_argument("--out-dir", type=Path,
+                        help="New/empty model directory (default: models/onnx/<id>)")
     args=parser.parse_args()
     torch.set_num_threads(2)
     torch.set_num_interop_threads(1)
     torch.set_grad_enabled(False)
-    out=args.out_dir
+    out=args.out_dir or ROOT / "models" / "onnx" / args.id
     if out.exists() and any(out.iterdir()):
         parser.error("--out-dir must be empty to avoid mixing stale graphs or evidence")
-    out.mkdir(parents=True,exist_ok=True)
-    checkpoint=args.checkpoint
-    with checkpoint.open("rb") as stream:
-        source_sha256=hashlib.file_digest(stream,"sha256").hexdigest()
-    inventory=json.loads((ROOT/"scripts/multilingual-checkpoints.json").read_text(encoding="utf-8"))
+    inventory=json.loads((HERE / "multilingual-checkpoints.json").read_text(encoding="utf-8"))
     expected=inventory[args.id]
-    if source_sha256 != expected["sha256"]:
-        raise ValueError("Checkpoint hash differs from the reviewed inventory; review before export")
+    checkpoint=resolve_checkpoint(args.id, expected, ROOT / "models" / "torch",
+                                  local_path=args.checkpoint)
+    source_sha256=expected["sha256"]
+    out.mkdir(parents=True,exist_ok=True)
     model=torch.package.PackageImporter(str(checkpoint)).load_pickle("tts_models","model")
     part,system,original=unpack(model)
     modern=hasattr(model,"packages")
@@ -179,7 +177,7 @@ def main():
     data["source_url"]=expected["url"]
     data["model_license"]=expected["license"]
     data["format"]="silero-multilingual-1"
-    samples=json.loads((ROOT / "scripts/multilingual-samples.json").read_text(encoding="utf-8"))
+    samples=json.loads((HERE / "multilingual-samples.json").read_text(encoding="utf-8"))
     voices=[s for s in model.speakers if s != "random"]
     cases=[]
     seen=set()

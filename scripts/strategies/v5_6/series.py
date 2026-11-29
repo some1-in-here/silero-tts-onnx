@@ -20,7 +20,7 @@ import os
 
 import torch
 
-# Path bootstrap: scripts/ (_common) + scripts/strategies/v5/
+# Path bootstrap: scripts/strategies/ (_common) + scripts/strategies/v5/
 # (shared v5 blocks: encoder/decoder/fftblock/layernorm/
 # predictors/istft_model) + this dir (v5_6 ports).
 _HERE56 = os.path.dirname(os.path.abspath(__file__))
