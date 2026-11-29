@@ -40,6 +40,10 @@ SCRIPTS_DIR = os.path.dirname(STRATEGIES_DIR)
 ROOT = os.path.dirname(SCRIPTS_DIR)  # repo root: silero/
 DEFAULT_OUT_DIR = os.path.join(ROOT, "models", "onnx")
 
+# Pin the reviewed upstream repository revision instead of moving master.
+HUB_REVISION = "e382298387332f2bf461fe6eadfde99104611b0c"
+HUB_REPO = f"snakers4/silero-models:{HUB_REVISION}"
+
 
 def package_data_path(*names):
     """Repo package-data path: <repo>/silero_onnx/data/<names...>.

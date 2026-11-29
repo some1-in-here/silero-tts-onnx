@@ -83,7 +83,7 @@ for _p in (ROOT, SCRIPTS_DIR, STRATEGIES_DIR, V5_DIR, THIS_DIR):
         sys.path.remove(_p)
     sys.path.insert(0, _p)
 
-from _common import (DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
+from _common import (HUB_REPO, DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
                      collapse_call, finish, inline_external_data,
                      package_data_path, seed_all, stochastic_probe,
                      write_speakers_json)
@@ -156,9 +156,9 @@ def load_source(log):
     import torch
 
     torch._C._jit_set_profiling_mode(False)
-    model, _ = torch.hub.load(repo_or_dir="snakers4/silero-models",
+    model, _ = torch.hub.load(repo_or_dir=HUB_REPO,
                                model="silero_tts", language="ru",
-                               speaker=HUB_SPEAKER, trust_repo=True)
+                               speaker=HUB_SPEAKER, trust_repo=True, skip_validation=True)
     model.to("cpu")
     part = model.packages[0]
     assert len(part.speakers) >= 1, part.speakers

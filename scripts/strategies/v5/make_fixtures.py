@@ -30,7 +30,7 @@ for _p in (os.path.dirname(_HERE), _HERE):
         sys.path.insert(0, _p)
 del _HERE, _p
 
-from _common import (DEFAULT_OUT_DIR, Logger, begin, finish, fixtures_dir,
+from _common import (HUB_REPO, DEFAULT_OUT_DIR, Logger, begin, finish, fixtures_dir,
                      package_data_path, write_speakers_json,
                      write_symbols_json)
 
@@ -107,9 +107,9 @@ def make_spec(log):
     from build_acoustic import build_acoustic
 
     torch._C._jit_set_profiling_mode(False)
-    model, _ = torch.hub.load(repo_or_dir="snakers4/silero-models",
+    model, _ = torch.hub.load(repo_or_dir=HUB_REPO,
                                model="silero_tts", language="ru",
-                               speaker="v5_ru", trust_repo=True)
+                               speaker="v5_ru", trust_repo=True, skip_validation=True)
     model.to("cpu")
     part = model.packages[0]
     jit_m = part.models[0]

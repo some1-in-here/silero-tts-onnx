@@ -46,24 +46,38 @@ Run `deactivate` when you are finished.
 **2. 📦 Get the models**
 
 <details open>
-<summary>📥 Download a ready-made ZIP</summary>
-
-Download the Russian model bundle from [Releases](https://github.com/some1-in-here/silero-tts-onnx/releases) and extract it:
+<summary>📥 Download a model automatically</summary>
 
 ```bash
-# Download the v0.5.0 ZIP (contains both Russian checkpoints).
-python -c "
-from urllib.request import urlretrieve
+# Download and verify the Russian checkpoint into your user model directory.
+silero-onnx models download v5_6_ru
 
-url = 'https://github.com/some1-in-here/silero-tts-onnx/releases/download/v0.5.0/silero_onnx_models.zip'
-urlretrieve(url, 'silero_onnx_models.zip')
-"
-
-# Extract the bundle for the v5_6_ru quickstart.
-python -m zipfile -e silero_onnx_models.zip models/onnx/v5_6_ru
+# List locally available checkpoints (no network access).
+silero-onnx models list
 ```
 
-For multilingual ZIPs, see the [original download table](https://github.com/some1-in-here/silero-tts-onnx/pull/5) (not yet published as GitHub release assets).
+The downloader selects the checkpoint ZIP from the latest stable
+[GitHub Release](https://github.com/some1-in-here/silero-tts-onnx/releases),
+checks its published SHA-256 and size, and installs it without overwriting
+existing models. No release tag is hardcoded. All checkpoints use the same
+asset naming convention. If a checkpoint ZIP is not available in the latest
+stable release, use the local export option below.
+
+To download from a fork or a renamed GitHub repository, set
+`SILERO_ONNX_MODELS_REPOSITORY` to its `owner/repo` (not a URL).
+The default is `some1-in-here/silero-tts-onnx`. This changes the source
+of future downloads only; existing local models are not replaced.
+
+**PowerShell**
+```powershell
+$env:SILERO_ONNX_MODELS_REPOSITORY = 'your-name/your-fork'
+silero-onnx models download v5_6_ru
+```
+
+**bash / zsh**
+```bash
+SILERO_ONNX_MODELS_REPOSITORY=your-name/your-fork silero-onnx models download v5_6_ru
+```
 
 </details>
 
@@ -114,7 +128,7 @@ You can delete `.venv-build` after a successful export; the ONNX models remain.
 
 ```bash
 # Write hello.wav using the Russian voice xenia.
-silero-onnx --model-version v5_6_ru --models-dir models/onnx/v5_6_ru --speaker xenia "Привет, мир!" -o hello.wav
+silero-onnx --model-version v5_6_ru --speaker xenia "Привет, мир!" -o hello.wav
 ```
 
 Open `hello.wav` in your audio player. Keep each checkpoint in its own directory when you try another voice.
@@ -136,6 +150,10 @@ Open `hello.wav` in your audio player. Keep each checkpoint in its own directory
 # Discover checkpoints and see the available options
 silero-onnx --model-list
 silero-onnx --help
+silero-onnx models --help
+
+# Download on demand before synthesis, if no local bundle is available.
+silero-onnx --download --model-version v5_6_ru "Привет, мир!" -o hello.wav
 
 # After obtaining v3_en: list the bundle’s languages and voices
 silero-onnx --models-dir models/onnx/v3_en --model-version v3_en --language-list
@@ -198,7 +216,7 @@ silero-onnx --examples
 
 </details>
 
-Set `SILERO_ONNX_MODELS` to a checkpoint directory or a root containing checkpoint subdirectories to omit `--models-dir`. Both the CLI and Python API also look in the user model directory (`%LOCALAPPDATA%/silero-onnx/models` on Windows, `~/.local/share/silero-onnx/models` on Linux, `~/Library/Application Support/silero-onnx/models` on macOS), then in local `models/onnx/`. An explicit path or environment override never silently falls back.
+Set `SILERO_ONNX_MODELS` to a checkpoint directory or a root containing checkpoint subdirectories to omit `--models-dir`. Both the CLI and Python API also look in the user model directory (`%LOCALAPPDATA%/silero-onnx/models` on Windows, `~/.local/share/silero-onnx/models` on Linux, `~/Library/Application Support/silero-onnx/models` on macOS), then in local `models/onnx/`. An explicit path or environment override never silently falls back. Downloads are opt-in: use `models download CHECKPOINT` or `--download` for synthesis. The former installs in the user model directory (or `--models-dir ROOT`), while the latter never overrides a configured path. Ordinary CLI and Python inference remain offline.
 
 <a id="models"></a>
 

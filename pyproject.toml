@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77.0.3"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "silero-onnx-tts"
-version = "0.8.0"
+version = "0.9.0"
 description = "Torch-free multilingual Silero TTS through ONNX Runtime (48 kHz, CPU)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -31,7 +31,7 @@ dev = [
 ]
 
 [project.scripts]
-silero-onnx = "silero_onnx.engine:main"
+silero-onnx = "silero_onnx.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["silero_onnx*"]

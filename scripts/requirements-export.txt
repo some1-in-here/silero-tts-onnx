@@ -1,14 +1,8 @@
-# Build-environment installer for scripts/ (one-off ONNX export).
-#
-# Versions live in ONE place: [project.optional-dependencies] "export" in
-# pyproject.toml (PEP 621 standard). This file only adds installer-level
-# config that pyproject cannot express (CPU-only torch index) and points
-# pip at that extra. Install in a SEPARATE venv, run from the repo root
-# (relative -e path resolves against CWD, not this file):
-#   py -3.12 -m venv .venv-build
-#   .venv-build\Scripts\activate        (source .venv-build/bin/activate)
-#   pip install -r scripts/requirements-export.txt
-# Equivalent (default PyPI index, may pull a CUDA torch wheel):
-#   pip install -e ".[export]"
+# Install the export stack in a separate build venv from the repository root.
+# pyproject.toml declares the dependencies; constraints-export.txt freezes
+# the versions observed in a successful full export. CPU torch is explicit.
+# Linux/Python 3.12 is the reference build environment; other hosts can
+# use the same constraints if the pinned wheels are available.
 --extra-index-url https://download.pytorch.org/whl/cpu
+-c constraints-export.txt
 -e .[export]

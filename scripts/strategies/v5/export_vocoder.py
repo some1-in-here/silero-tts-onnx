@@ -29,7 +29,7 @@ for _p in (os.path.dirname(os.path.dirname(_HERE)), os.path.dirname(_HERE), _HER
     if _p not in sys.path:
         sys.path.insert(0, _p)
 del _HERE, _p
-from _common import (DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
+from _common import (HUB_REPO, DEFAULT_OUT_DIR, Logger, begin, check_and_gate,
                      collapse_call, finish, seed_all, stochastic_probe)
 
 
@@ -58,9 +58,9 @@ def main():
     onnx_path = os.path.join(a.out_dir, "vocoder_v5_ru.onnx")
 
     torch._C._jit_set_profiling_mode(False)
-    model, _ = torch.hub.load(repo_or_dir="snakers4/silero-models",
+    model, _ = torch.hub.load(repo_or_dir=HUB_REPO,
                                model="silero_tts", language="ru",
-                               speaker="v5_ru", trust_repo=True)
+                               speaker="v5_ru", trust_repo=True, skip_validation=True)
     jit_m = model.packages[0].models[0]
 
     def get(root, *names):

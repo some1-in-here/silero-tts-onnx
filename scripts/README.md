@@ -50,8 +50,6 @@ cd silero
 py -3.12 -m venv .venv-build
 .venv-build\Scripts\activate        # source .venv-build/bin/activate on POSIX
 pip install -r scripts/requirements-export.txt
-# Windows, CPU-only torch (if the default wheel tries CUDA):
-# pip install torch --index-url https://download.pytorch.org/whl/cpu
 # Windows cp1252 console: torch prints ✅/❌ and crashes without UTF-8 mode
 # (_common.py also hardens stdout, this is belt-and-suspenders).
 # Session-only: deactivate does NOT unset it; it lives until this shell
@@ -92,8 +90,8 @@ shared `strategies/v5/` blocks for v5_6) and
 
 ## Build environment setup
 
-Python 3.12, CPU is enough. Use a **separate venv** — the runtime
-must never see torch:
+Python 3.12, CPU is enough. Use a **separate venv** to keep the export
+dependencies out of the runtime installation:
 
 ```bash
 py -3.12 -m venv .venv-build
@@ -101,18 +99,13 @@ py -3.12 -m venv .venv-build
 pip install -r scripts/requirements-export.txt
 ```
 
-Windows CPU torch (if the default wheel tries CUDA):
-
-```bash
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-```
+The requirements file applies the reference export constraints and
+selects CPU PyTorch on supported platforms.
 
 Verify: `python -c "import torch, onnx, onnxscript, onnxruntime, silero_stress"`.
 
-(Alternative equivalent: `pip install -e ".[export]" — same extra from
-`pyproject.toml`, but default PyPI index, may pull a CUDA torch wheel.
-Versions are declared once in `pyproject.toml`; this file only adds the
-CPU index.)
+The unconstrained `pip install -e ".[export]"` is suitable for experimenting,
+but not for reproducing the reference build.
 
 ## Generating the combined Russian .onnx files from scratch
 
@@ -174,3 +167,24 @@ never imports the v5 exporters above. File names come from
 ```bash
 python scripts/strategies/v5_6/export.py  # 4 models + v5_6_export_result.txt
 ```
+
+## Reproducible export environment
+
+The reference build uses Ubuntu 26.04, Python 3.12.16 and
+`scripts/constraints-export.txt` (versions observed in the successful
+full checkpoint export). Install with
+`python -m pip install -r scripts/requirements-export.txt` in a fresh
+build venv, not the runtime environment. Direct `pip install -e ".[export]"`
+is unconstrained and is not the reference build.
+
+Russian torch.hub sources use a pinned repository revision; the original
+Russian .pt file hashes are recorded in `build-info.json` by E2E and still
+need to be reviewed and pinned separately. Multilingual checkpoints
+already have reviewed SHA-256 values checked before loading.
+
+Each E2E job records the source checkpoint, environment, and model payload
+hashes. The manual `verify_reproducibility` option builds each checkpoint
+twice and fails if its model payload is not byte-identical. This check is
+opt-in; it does not run on regular pushes or releases. It compares model
+payloads, not entire ZIP or wheel files, and does not guarantee identity
+across different CPUs or operating systems.

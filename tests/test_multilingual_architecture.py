@@ -128,7 +128,7 @@ def test_language_hint_is_request_local(bundle):
 
 
 def test_cli_selects_language_and_voice(bundle, capsys):
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     import soundfile as sf
     path, calls = bundle
     options = ['--models-dir', str(path), '--model-version', 'v3_en']

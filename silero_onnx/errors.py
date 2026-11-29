@@ -14,3 +14,7 @@ class ModelLoadError(SileroError):
 
 class SynthesisError(SileroError, ValueError):
     """Invalid synthesis request or failure writing the output."""
+
+
+class ModelDownloadError(SileroError):
+    """A model bundle could not be downloaded or verified."""

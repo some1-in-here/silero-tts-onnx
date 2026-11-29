@@ -370,7 +370,7 @@ def test_examples_ssml_inputs_parse():
     # lie); payloads are extracted from the printed examples themselves,
     # so the check cannot drift from what users see
     import re
-    from silero_onnx.engine import examples_text
+    from silero_onnx.cli import examples_text
     text = re.sub(r"\033\[[0-9;]*m", "", examples_text())
     payloads = re.findall(r'--ssml "([^"]+)"', text)
     assert len(payloads) >= 8  # guard: extraction found the examples
@@ -461,7 +461,7 @@ def test_ssml_invalid_xml_fails():
 @pytest.mark.requires_models
 def test_cli_ssml_smoke():
     import tempfile
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "s.wav")
         main(["<speak>Привет.</speak>", "-o", out, "--speaker", "xenia",
@@ -473,7 +473,7 @@ def test_cli_ssml_smoke():
 def test_cli_invalid_ssml_clean_error():
     # CLI converts ValueError to a one-line SystemExit — no traceback
     import tempfile
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "s.wav")
         with pytest.raises(SystemExit) as e:
@@ -624,7 +624,7 @@ def test_v56_ssml_invalid_xml_fails():
 @pytest.mark.requires_v56
 def test_v56_cli_ssml_smoke():
     import tempfile
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "s.wav")
         main(["<speak>Привет.</speak>", "-o", out, "--speaker", "xenia",
@@ -635,7 +635,7 @@ def test_v56_cli_ssml_smoke():
 @pytest.mark.requires_v56
 def test_v56_cli_invalid_ssml_clean_error():
     import tempfile
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "s.wav")
         with pytest.raises(SystemExit) as e:
@@ -649,7 +649,7 @@ def test_cli_examples_runs_without_models():
     # --examples exits before SileroTTS init: no models needed
     import io
     from contextlib import redirect_stdout
-    from silero_onnx.engine import main
+    from silero_onnx.cli import main
     buf = io.StringIO()
     with redirect_stdout(buf):
         assert main(["--examples"]) is None
@@ -660,10 +660,10 @@ def test_cli_examples_runs_without_models():
 
 
 def test_cli_examples_are_self_describing():
-    # policy (engine.examples_text docstring): no trailing '# ...'
+    # policy (cli.examples_text docstring): no trailing '# ...'
     # legends — a copied command is understood on its own; every
     # non-list example quotes text and writes a .wav
-    from silero_onnx.engine import examples_text
+    from silero_onnx.cli import examples_text
     text = examples_text()
     assert "#" not in text
     lines = [ln for ln in text.splitlines()
@@ -680,7 +680,7 @@ def test_cli_examples_plain_without_tty():
     import io
     import os as _os
     from contextlib import redirect_stdout
-    from silero_onnx.engine import examples_text
+    from silero_onnx.cli import examples_text
     old = _os.environ.get(env.NO_COLOR_VAR)
     _os.environ[env.NO_COLOR_VAR] = "1"
     try:
@@ -700,15 +700,15 @@ def test_cli_model_list_needs_no_models(monkeypatch):
     # SileroTTS construction attempt fails the test outright.
     import io
     from contextlib import redirect_stdout
-    import silero_onnx.engine as _eng
+    import silero_onnx.cli as _cli
 
     def _bomb(*a, **k):
         raise AssertionError("SileroTTS must not be constructed here")
 
-    monkeypatch.setattr(_eng, "SileroTTS", _bomb)
+    monkeypatch.setattr(_cli, "SileroTTS", _bomb)
     buf = io.StringIO()
     with redirect_stdout(buf):
-        assert _eng.main(["--model-list"]) is None
+        assert _cli.main(["--model-list"]) is None
     from silero_onnx.models.fixed import CHECKPOINTS
     assert buf.getvalue().split() == sorted((*CHECKPOINTS, "v5_6_ru", "v5_ru"))
 
@@ -719,15 +719,15 @@ def test_cli_speaker_list_needs_no_models(monkeypatch):
     # handling the flag.
     import io
     from contextlib import redirect_stdout
-    import silero_onnx.engine as _eng
+    import silero_onnx.cli as _cli
 
     def _bomb(*a, **k):
         raise AssertionError("SileroTTS must not be constructed here")
 
-    monkeypatch.setattr(_eng, "SileroTTS", _bomb)
+    monkeypatch.setattr(_cli, "SileroTTS", _bomb)
     buf = io.StringIO()
     with redirect_stdout(buf):
-        assert _eng.main(["--speaker-list"]) is None
+        assert _cli.main(["--speaker-list"]) is None
     assert buf.getvalue().split() == ["aidar", "baya", "eugene",
                                       "kseniya", "xenia"]
 

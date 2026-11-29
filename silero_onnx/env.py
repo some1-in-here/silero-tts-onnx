@@ -10,6 +10,9 @@ import sys
 
 #: Model directory or root containing per-checkpoint directories.
 MODELS_DIR_VAR = "SILERO_ONNX_MODELS"
+#: GitHub repository providing model release assets (owner/repo).
+MODELS_REPOSITORY_VAR = "SILERO_ONNX_MODELS_REPOSITORY"
+DEFAULT_MODELS_REPOSITORY = "some1-in-here/silero-tts-onnx"
 #: Tokenizer cache root override (default `~/.cache/silero_onnx`).
 CACHE_VAR = "SILERO_ONNX_CACHE"
 #: Disable CLI colors (standard convention; also auto-off on pipes).
@@ -25,6 +28,11 @@ def models_dir():
     downstream, never silently falls back.
     """
     return os.environ.get(MODELS_DIR_VAR) or ""
+
+
+def models_repository():
+    """GitHub release repository, read at download time."""
+    return os.environ.get(MODELS_REPOSITORY_VAR) or DEFAULT_MODELS_REPOSITORY
 
 
 def cache_dir():

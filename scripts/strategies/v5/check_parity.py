@@ -56,13 +56,14 @@ def main():
     import numpy as np
     import torch
 
+    from _common import HUB_REPO
     from build_acoustic import build_acoustic
     from istft_model import RealISTFT
 
     torch._C._jit_set_profiling_mode(False)
-    model, _ = torch.hub.load(repo_or_dir="snakers4/silero-models",
+    model, _ = torch.hub.load(repo_or_dir=HUB_REPO,
                                model="silero_tts", language="ru",
-                               speaker="v5_ru", trust_repo=True)
+                               speaker="v5_ru", trust_repo=True, skip_validation=True)
     model.to("cpu")
     part = model.packages[0]
     jit_m = part.models[0]

@@ -49,7 +49,7 @@ Project-wide rules for changes. Where everything lives:
 - Run `pytest tests/ -v` before opening a PR. Model-dependent tests need
   `models/onnx/` (or `SILERO_ONNX_MODELS`); without it they skip with an
   explicit reason.
-- CI: the model-free suite runs on every push/PR; the full E2E (all 12
+- CI: the model-free suite runs on master pushes/PRs on Linux and Windows; the full E2E (all 12
   checkpoints) runs on demand and during releases — see the workflows
   README.
 - Never commit models, gate logs or generated fixtures (`models/` and

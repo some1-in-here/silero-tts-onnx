@@ -17,8 +17,17 @@ permissions:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
     steps:
       - name: Check out repo
         uses: actions/checkout@v4
@@ -49,16 +58,52 @@ jobs:
               raise SystemExit("Project version must differ from the default branch. Update pyproject.toml.")
           PY
 
-      - name: Install runtime + dev deps (no torch)
+      - name: Build and install wheel (runtime + dev deps, no torch)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python - <<'PY'
+          import os
+          import subprocess
+          import sys
+          from pathlib import Path
 
-      - name: "Smoke: package import stays torch-free + light CLI commands"
+          wheels = Path(os.environ["RUNNER_TEMP"]) / "silero-wheels"
+          wheels.mkdir(exist_ok=True)
+          subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps",
+                          "--wheel-dir", str(wheels), "."], check=True)
+          wheel, = wheels.glob("silero_onnx_tts-*.whl")
+          subprocess.run([sys.executable, "-m", "pip", "install",
+                          str(wheel) + "[dev]"], check=True)
+          PY
+          python -m pip check
+
+      - name: Smoke installed wheel outside the checkout
+        working-directory: ${{ runner.temp }}
         run: |
-          python -c "import sys, silero_onnx; assert 'torch' not in sys.modules; print('torch-free import OK')"
-          python -c "from silero_onnx.engine import main; main(['--model-list'])"
-          python -c "from silero_onnx.engine import main; main(['--speaker-list'])"
+          python -I - <<'PY'
+          import importlib.metadata
+          import importlib.util
+          import os
+          from pathlib import Path
+          import sys
+
+          import silero_onnx
+
+          assert not Path(silero_onnx.__file__).resolve().is_relative_to(
+              Path(os.environ["GITHUB_WORKSPACE"]).resolve())
+          assert importlib.util.find_spec("torch") is None
+          assert "torch" not in sys.modules
+          assert "silero_onnx.cli" not in sys.modules
+          from silero_onnx.frontend import load_speaker_map, load_symbol_table
+          assert "xenia" in load_speaker_map()
+          assert load_symbol_table()[1]
+          print("Installed wheel:", importlib.metadata.version("silero-onnx-tts"))
+          PY
+          silero-onnx --model-list
+          silero-onnx --speaker-list
+          silero-onnx --examples
+          silero-onnx models --help
+          silero-onnx models list
 
       - name: Test suite (model-dependent tests skip when models are absent)
         run: python -m pytest tests/ -q
