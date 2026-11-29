@@ -9,6 +9,7 @@ import warnings
 from collections import namedtuple
 
 import numpy as np
+from ...errors import ModelLoadError, SynthesisError
 
 from ...frontend import normalize
 from ..base import AbstractTTSStrategy
@@ -48,18 +49,18 @@ class Strategy_V56(AbstractTTSStrategy):
         # zero code changes once models + speakers.json are refreshed).
         ids = sorted(frontend.speakers.values())
         if not ids or ids != list(range(len(ids))):
-            raise SystemExit(
+            raise ModelLoadError(
                 f"silero-onnx: error: corrupt speaker table for v5_6_ru: "
                 f"ids must be dense 0..N-1, got {ids}")
         if any(not n for n in frontend.speakers):
-            raise SystemExit(
+            raise ModelLoadError(
                 "silero-onnx: error: corrupt speaker table for v5_6_ru: "
                 "empty voice name")
         table = frontend.symbol_to_id
         self._id_to_symbol = [s for s, _ in sorted(table.items(),
                                                   key=lambda kv: kv[1])]
         if len(self._id_to_symbol) != max(table.values()) + 1:
-            raise SystemExit(
+            raise ModelLoadError(
                 "silero-onnx: error: corrupt symbol table "
                 "(ids are not dense)")
 
@@ -150,7 +151,7 @@ class Strategy_V56(AbstractTTSStrategy):
         has_focus = "*" in marked
         clean = marked.replace("*", "")
         if not clean.strip():
-            raise SystemExit(
+            raise SynthesisError(
                 "silero-onnx: error: empty text: nothing to synthesize")
         if intensity_tag and not has_focus:
             warnings.warn(

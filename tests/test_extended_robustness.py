@@ -25,7 +25,7 @@ if ROOT not in sys.path:
 
 assert "torch" not in sys.modules, "test process imported torch before package!"
 
-from silero_onnx import env  # noqa: E402
+from silero_onnx import env, SileroError  # noqa: E402
 
 from silero_onnx import SileroTTS  # noqa: E402
 from silero_onnx import frontend as F  # noqa: E402
@@ -103,8 +103,8 @@ def test_degenerate_strings():
     for bad in ("", "   ", "\n\t  \n"):
         try:
             tts().synthesize(bad)
-        except SystemExit as e:
-            assert "empty text" in str(e.code)
+        except SileroError as e:
+            assert "empty text" in str(e)
         else:
             raise AssertionError(f"degenerate {bad!r} must fail cleanly")
     # punctuation-only: dots are valid symbols -> short but valid audio
@@ -229,8 +229,8 @@ def test_fault_empty_model_files():
             open(os.path.join(tmp, f), "wb").close()  # present but empty/broken
         try:
             SileroTTS(model_dir=tmp, version="v5_ru")
-        except SystemExit as e:
-            assert "sidecar" in str(e.code) or "cannot load" in str(e.code), str(e.code)
+        except SileroError as e:
+            assert "sidecar" in str(e) or "cannot load" in str(e), str(e)
         else:
             raise AssertionError("broken models dir must fail")
 
@@ -240,8 +240,8 @@ def test_fault_corrupt_data_dir():
         try:
             from silero_onnx.frontend import TorchFreeFrontend
             TorchFreeFrontend(models_dir=MODELS, data_dir=tmp)
-        except SystemExit as e:
-            assert "frontend data" in str(e.code), str(e.code)
+        except SileroError as e:
+            assert "frontend data" in str(e), str(e)
         else:
             raise AssertionError("corrupt data dir must fail cleanly")
 

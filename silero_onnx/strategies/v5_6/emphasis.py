@@ -26,8 +26,6 @@ import warnings
 
 import numpy as np
 
-assert "torch" not in __import__("sys").modules, \
-    "torch must never be imported here"
 
 STATEMENT = "statement"
 WH_QUESTION = "wh_question"

@@ -15,14 +15,13 @@ The suite is split into two halves:
   failures - and the CI log is not a wall of skip blocks.
 
 Model resolution mirrors the runtime: SILERO_ONNX_MODELS when set,
-otherwise <repo>/models/onnx. The full pipeline (export both sets +
-validate + all model tests) runs in the manually triggered E2E
+otherwise <repo>/models/onnx. The full pipeline (independent exports +
+validation + selected model tests) runs in the manually triggered E2E
 workflow (.github/workflows/e2e.yml) and on release tags.
 
 Both of those pipelines pass --require-models, which turns the
 "needed set absent" condition below into a hard error instead of a
-skip: a green E2E run therefore proves every model test actually
-executed.
+skip: each E2E matrix job requires the model set used by its selected tests.
 """
 import os
 import sys
@@ -58,7 +57,7 @@ def pytest_addoption(parser):
         "--require-models", action="store_true", default=False,
         help="error out instead of skipping when a model set needed by "
              "the collected tests is absent (used by e2e.yml and "
-             "export_and_release.yml, where a skip would silently mean "
+             "release.yml, where a skip would silently mean "
              "'not actually tested')")
 
 
@@ -73,11 +72,16 @@ def pytest_configure(config):
         "(skipped with a reason when absent; see tests/conftest.py)")
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
     where = _models_dir()
     require = config.getoption("--require-models")
     del _MISSING_SETS[:]
     for marker, needle in SET_FILES.items():
+        # Marker selection (-m) has already deselected other checkpoints.
+        # Require only model sets used by the remaining tests.
+        if not any(marker in item.keywords for item in items):
+            continue
         if os.path.isfile(os.path.join(where, needle)):
             continue
         if require:
@@ -87,7 +91,7 @@ def pytest_collection_modifyitems(config, items):
                 "built models, so a missing set is an error, not a skip")
         reason = (
             f"needs {needle}: not found in {where!r} - build it once with "
-            "`python scripts/export_all.py` or point "
+            "`python scripts/export.py --all-checkpoints` or point "
             f"{env.MODELS_DIR_VAR} at a model directory; the full E2E "
             "workflow runs these tests with freshly exported models")
         skip = pytest.mark.skip(reason=reason)
@@ -113,6 +117,6 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     files = ", ".join(needle for _, needle, _ in _MISSING_SETS)
     terminalreporter.write_line(
         f"NOTE: {total} model-dependent tests skipped: {files} not in "
-        f"{_models_dir()!r} - build them with `python scripts/export_all.py` "
+        f"{_models_dir()!r} - build them with `python scripts/export.py --all-checkpoints` "
         f"(or set {env.MODELS_DIR_VAR}); the Full E2E workflow runs them "
         "against freshly exported models")

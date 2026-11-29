@@ -20,7 +20,7 @@ if ROOT not in sys.path:
 
 assert "torch" not in sys.modules, "test process imported torch before package!"
 
-from silero_onnx import env  # noqa: E402
+from silero_onnx import env, SileroError  # noqa: E402
 
 from silero_onnx import SileroTTS  # noqa: E402
 from silero_onnx import frontend as F  # noqa: E402
@@ -188,8 +188,8 @@ def test_v56_synthesize_basic():
 def test_empty_text():
     try:
         tts().synthesize("   ")
-    except SystemExit as e:
-        assert "empty text" in str(e.code)
+    except SileroError as e:
+        assert "empty text" in str(e)
     else:
         raise AssertionError("empty text must fail")
 
@@ -208,8 +208,8 @@ def test_unknown_speaker():
 def test_bad_sample_rate():
     try:
         tts().synthesize("Привет.", sample_rate=16000)
-    except SystemExit as e:
-        assert "48000" in str(e.code)
+    except SileroError as e:
+        assert "48000" in str(e)
     else:
         raise AssertionError("bad sample rate must fail")
 
@@ -218,8 +218,8 @@ def test_missing_models_dir():
     try:
         SileroTTS(model_dir=os.path.join(ROOT, "no-such-dir"),
                   version="v5_ru")
-    except SystemExit as e:
-        assert "acoustic_v5_ru.onnx" in str(e.code)
+    except SileroError as e:
+        assert "acoustic_v5_ru.onnx" in str(e)
     else:
         raise AssertionError("missing models dir must fail")
 
@@ -242,8 +242,8 @@ def test_factory_v56_missing_models(tmp_path):
     from silero_onnx.strategies import create_strategy
     try:
         create_strategy(version="v5_6_ru", model_dir=str(tmp_path))
-    except SystemExit as e:
-        assert "acoustic_v5_6_ru.onnx" in str(e.code), str(e.code)
+    except SileroError as e:
+        assert "acoustic_v5_6_ru.onnx" in str(e), str(e)
     else:
         raise AssertionError("missing v5_6 assets must fail loudly")
 

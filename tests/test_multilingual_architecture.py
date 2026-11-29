@@ -106,9 +106,9 @@ def test_wrong_checkpoint_pair_fails_before_sessions(bundle, monkeypatch):
 
 
 @pytest.mark.parametrize('text,speaker,kwargs,error', [
-    ('', 'en_0', {}, SystemExit), ('hello', 'missing', {}, ValueError),
+    ('', 'en_0', {}, ValueError), ('hello', 'missing', {}, ValueError),
     ('hello', 'en_0', {'ssml': True}, ValueError),
-    ('hello', 'en_0', {'sample_rate': 24000}, SystemExit),
+    ('hello', 'en_0', {'sample_rate': 24000}, ValueError),
 ])
 def test_shared_request_validation_before_pcm(bundle, text, speaker, kwargs, error):
     path, calls = bundle

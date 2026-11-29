@@ -65,8 +65,7 @@ def make_stress(log):
 
     from silero_onnx.homograph_solver import OnnxStress
 
-    # NOTE: no seed_all() here — it imports torch, and importing
-    # silero_onnx.* afterwards trips the torch-free guard in engine.py.
+    # NOTE: stress tagging uses no torch model.
     # Tagging is fully deterministic anyway (fixed strings + tables).
     st = OnnxStress(models_dir=None)  # session stays lazy; never touched
     b_starts, b_ends, b_sents = [], [], []
@@ -165,8 +164,7 @@ def main():
     fx = fixtures_dir(a.out_dir)
     os.makedirs(fx, exist_ok=True)
 
-    # NOTE: stress FIRST and torch-free: importing silero_onnx.* after
-    # torch trips the torch-free guard in engine.py.
+    # Stress tagging uses the runtime frontend.
     stress = make_stress(log)
 
     import torch

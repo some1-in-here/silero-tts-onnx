@@ -322,20 +322,19 @@ same `MODEL_SETS`, so a release cannot silently omit a model set.
 
 ## 5. CI workflows
 
-Three GitHub Actions workflows, split by cost:
+Three workflows, split by cost:
 
-| Workflow | Trigger | What it runs |
+| Workflow | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | every push (any branch) + pull requests + manual (`workflow_dispatch`) | torch-free, model-free: runtime + dev extras, torch-free import and light CLI smoke checks, `pytest` — model-dependent tests skip and are reported in one summary line (per-test reasons available with `-rs`; see `tests/conftest.py`) |
-| `e2e.yml` | every push to `master` (default branch; merges included) + manual (`workflow_dispatch`; pick any branch in the Run workflow dialog) | full pipeline: build env → `export.py` (both model sets) → `check_models.py` (all 9 artifacts) → `strategies/v5/check_parity.py` (v5 e2e; the v5_6 e2e gate runs inside its export step) → full `pytest --require-models` → `package_models.py` dry-run; gate logs summarized and uploaded |
-| `export_and_release.yml` | `v*` tags (or manual dispatch) | same export/validate/test chain, then packages and publishes the GitHub Release (ZIP + individual models) |
+| `ci.yml` | Every push, PR, manual | Runtime tests without models or torch |
+| `e2e.yml` | Manual or reusable call | Export and verify all 12 checkpoints; full Russian model-dependent tests; package bundles |
+| `release.yml` | `v*` tag or manual | Reuse E2E and publish all verified checkpoint ZIPs |
 
-Model tests carry the `requires_models` (v5_ru set) or `requires_v56`
-(v5_6_ru set) marker; the E2E and release runs always have the models
-and pass `--require-models`, so a missing set fails the job there
-instead of skipping. Short per-workflow summary and the run
-instructions live next to the files:
-[`.github/workflows/README.md`](.github/workflows/README.md).
+Ordinary branch pushes never export models. E2E uses the existing Russian
+integrity, parity and `pytest --require-models` gates per checkpoint, plus
+fixed-voice waveform checks in both memory modes. All 12 checkpoints are
+independent entries of the same matrix.
+See [`.github/workflows/README.md`](.github/workflows/README.md).
 
 ## 6. Development principles
 
